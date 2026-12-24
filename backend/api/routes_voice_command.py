@@ -52,8 +52,8 @@ async def handle_get_briefing(req: BriefingRequest):
     Generates a dynamic operator handover briefing via Groq LLM summarizing
     plant status and events while the operator was away.
     """
-    from backend.services.groq_client import chat_json
-    logger.info(f"[Groq LLM Briefing] Request received for operator: {req.operator_name}")
+    from backend.llm.client import complete_json
+    logger.info(f"[LLM Briefing] Request received for operator: {req.operator_name}")
 
     default_salutation = f"Welcome back to Mission Control, {req.operator_name or 'Supervisor'}."
     default_summary = (
@@ -90,7 +90,7 @@ async def handle_get_briefing(req: BriefingRequest):
     )
 
     try:
-        data = await chat_json(system_prompt, user_prompt)
+        data = await complete_json(system_prompt, user_prompt, provider="groq")
         if isinstance(data, dict) and data.get("spoken_text"):
             # REAL: queries backend LLM briefing pipeline via Groq
             return BriefingResponse(

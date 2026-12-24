@@ -71,15 +71,27 @@ async def resolve_action(action_id: str, req: ActionResolveRequest):
 
 @router.get("/api/memory/stats")
 async def get_memory_stats():
-    # Simplistic stats return
-    from backend.services.qdrant_client import client
-    
+    """Return collection point counts from the canonical 384-dim QdrantMemoryClient."""
+    from backend.memory.client import get_client
+
+    mem = get_client()
     try:
-        incidents = client.get_collection("incidents_historical").vectors_count
-        lessons = client.get_collection("lessons_learned").vectors_count
-        return {"incidents_historical_count": incidents, "lessons_learned_count": lessons}
-    except Exception:
-        return {"incidents_historical_count": 0, "lessons_learned_count": 0}
+        inc_name = mem._resolve_collection_name("incidents_historical")
+        les_name = mem._resolve_collection_name("lessons_learned")
+        incidents = mem.qclient.get_collection(inc_name).points_count or 0
+        lessons = mem.qclient.get_collection(les_name).points_count or 0
+        return {
+            "incidents_historical_count": incidents,
+            "lessons_learned_count": lessons,
+            "status": "available",
+        }
+    except Exception as exc:
+        return {
+            "incidents_historical_count": 0,
+            "lessons_learned_count": 0,
+            "status": "unavailable",
+            "error": type(exc).__name__,
+        }
         
 @router.get("/api/memory/current-learnings")
 async def get_learnings():

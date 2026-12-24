@@ -135,6 +135,58 @@ REFERENCE_ASSETS: List[Dict[str, Any]] = [
 ]
 
 
+CANONICAL_ASSET_IDS: frozenset[str] = frozenset(a["asset_id"] for a in REFERENCE_ASSETS)
+
+# Single explicit ingestion adapter map translating legacy v1 identifiers
+# into canonical NOVA Industrial v2 asset IDs. Do not scatter copies elsewhere.
+LEGACY_ASSET_ID_MAP: Dict[str, str] = {
+    "compressor-C14": "K-201",
+    "compressor-c14": "K-201",
+    "C-14": "K-201",
+    "gas-detector-B3-01": "F-201A",
+    "gas-detector-b3-01": "F-201A",
+    "F-301A": "F-201A",
+    "TLE-301": "E-201",
+    "K-301": "K-201",
+    "C-302": "V-201",
+    "P-202A": "P-201A",
+    "P-202B": "P-201B",
+    "T-101A": "T-201",
+}
+
+_ZONE_DEFAULT_ASSET: Dict[str, str] = {
+    "bay1": "P-201A",
+    "z-01": "P-201A",
+    "bay2": "F-201A",
+    "z-02": "F-201A",
+    "bay3": "E-201",
+    "z-03": "E-201",
+    "bay4": "K-201",
+    "z-04": "K-201",
+    "bay5": "T-201",
+    "z-05": "T-201",
+}
+
+
+def normalize_asset_id(raw_id: str | None, zone_id: str | None = None) -> str:
+    """Translate a raw/legacy asset identifier into a canonical NOVA asset ID.
+
+    This is the single authoritative ingestion-boundary adapter.
+    """
+    raw = (raw_id or "").strip()
+    if raw in CANONICAL_ASSET_IDS:
+        return raw
+    if raw in LEGACY_ASSET_ID_MAP:
+        return LEGACY_ASSET_ID_MAP[raw]
+    if raw:
+        return raw
+    z = (zone_id or "").strip().lower()
+    for prefix, canonical_id in _ZONE_DEFAULT_ASSET.items():
+        if prefix in z:
+            return canonical_id
+    return "F-201A"
+
+
 def get_reference_plant_summary() -> Dict[str, Any]:
     """Return dictionary summary of reference plant hierarchy."""
     return {

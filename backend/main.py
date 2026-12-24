@@ -52,7 +52,7 @@ from backend.api import (
     routes_simulator,
 )
 from backend.services.autonomous_agent import autonomous_supervisor
-from backend.services.sensor_generator import SensorGenerator
+from backend.config_reference_plant import normalize_asset_id
 from backend.api.ws_session import manager
 from backend.api.routes_factory import router as factory_router, get_factory_state
 from backend.api.ws_session import router as ws_router, start_ws_bridge
@@ -76,37 +76,8 @@ from backend.models.industrial_domain import (
 )
 
 def _canonical_asset_id(raw_id: str | None, zone_id: str | None = None) -> str:
-    raw = (raw_id or "").strip()
-    mapping = {
-        "compressor-C14": "K-201",
-        "compressor-c14": "K-201",
-        "C-14": "K-201",
-        "gas-detector-B3-01": "F-201A",
-        "gas-detector-b3-01": "F-201A",
-        "F-301A": "F-201A",
-        "TLE-301": "E-201",
-        "K-301": "K-201",
-        "C-302": "V-201",
-        "P-202A": "P-201A",
-        "P-202B": "P-201B",
-        "T-101A": "T-201",
-    }
-    if raw in mapping:
-        return mapping[raw]
-    if raw:
-        return raw
-    z = (zone_id or "").strip().lower()
-    if "bay1" in z or "z-01" in z:
-        return "P-201A"
-    if "bay2" in z or "z-02" in z:
-        return "F-201A"
-    if "bay3" in z or "z-03" in z:
-        return "E-201"
-    if "bay4" in z or "z-04" in z:
-        return "K-201"
-    if "bay5" in z or "z-05" in z:
-        return "T-201"
-    return "F-201A"
+    """Delegate legacy-to-canonical asset ID translation to the single ingestion adapter."""
+    return normalize_asset_id(raw_id, zone_id)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -165,17 +136,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as exc:
             logger.warning("Failed to pre-warm embeddings: %s", exc)
 
-    # Start 5-second SensorGenerator background loop (tracked for clean shutdown)
-    try:
-        sensor_generator = SensorGenerator(
-            db_path=db_path,
-            ws_manager=manager,
-        )
-        sg_task = asyncio.create_task(sensor_generator.run(), name="sensor_generator_loop")
-        background_tasks.append(sg_task)
-        logger.info("Sensor generator online — 5s push loop active")
-    except Exception as exc:
-        logger.warning("Failed to start SensorGenerator: %s", exc)
+    # Single simulator policy: BackgroundSimulatorService (backend/simulator/)
+    # is the sole active simulator per runtime profile. Legacy SensorGenerator
+    # loop was retired in Phase 2 to eliminate duplicate telemetry streams.
 
     # Wire factory state updates from raw telemetry events
     async def _update_factory_state(event: dict) -> None:
