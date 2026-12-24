@@ -20,6 +20,7 @@ from typing import AsyncGenerator
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 import sys
 from pathlib import Path
@@ -57,7 +58,7 @@ from backend.api.routes_factory import router as factory_router, get_factory_sta
 from backend.api.ws_session import router as ws_router, start_ws_bridge
 from backend.api.ws_audio import router as audio_router
 from backend.bus.event_bus import bus
-from backend.db.db import init_db, seed_demo_cases, get_db, _default_db_path
+from backend.db.db import init_db, seed_demo_cases, get_db, get_canonical_db_path, get_db_engine_name
 from backend.debug_transport import debug_transport
 from backend.config import settings
 from datetime import datetime, timezone
@@ -121,39 +122,57 @@ logger = logging.getLogger("vigil")
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # ── Startup ──────────────────────────────────────────────────────────── #
-    raw_db_path = getattr(settings, "SQLITE_DB_PATH", None) or os.environ.get("SQLITE_PATH") or "./backend/vigil.db"
-    db_path = _default_db_path(raw_db_path)
+    background_tasks: list[asyncio.Task] = []
+    db_path = get_canonical_db_path()
     await init_db(db_path)
     await seed_demo_cases(db_path)
+
+    # Probe optional Qdrant dependency non-blockingly during lifespan startup
+    try:
+        from backend.memory.client import probe_qdrant_health
+        qdrant_state = await asyncio.to_thread(probe_qdrant_health, 1.5)
+        app.state.qdrant_status = qdrant_state
+        if qdrant_state["status"] == "available":
+            logger.info("Qdrant reachable at %s", qdrant_state["url"])
+        else:
+            logger.warning(
+                "Qdrant is unavailable at %s — memory layer operating in degraded mode.",
+                qdrant_state["url"],
+            )
+    except Exception as q_exc:
+        logger.warning("Qdrant startup probe error: %s", q_exc)
+        app.state.qdrant_status = {"status": "unavailable", "error": type(q_exc).__name__}
+
+    app.state.db_path = db_path
+    app.state.db_ready = True
 
     await bus.start()
     await start_ws_bridge(bus)
 
     # Debug transport is intentionally off unless explicitly enabled.
-    # Production runs must set ENABLE_DEBUG_TRANSPORT=true only when a one-off debug session is needed.
-    debug_enabled = os.environ.get("ENABLE_DEBUG_TRANSPORT", "false").lower() in ("true", "1", "yes")
-    if debug_enabled:
+    if settings.ENABLE_DEBUG_TRANSPORT:
         await debug_transport.enable()
-        logger.info("✅ Debug transport enabled explicitly via ENABLE_DEBUG_TRANSPORT=true")
+        logger.info("Debug transport enabled explicitly via ENABLE_DEBUG_TRANSPORT=true")
     else:
-        logger.info("ℹ️ Debug transport disabled; APP_ENV is not used to activate it")
-
+        logger.info("Debug transport disabled")
 
     # Pre-warm embedding model in background if enabled (disabled by default to prevent OOM on 512MB cloud free tier)
-    if os.environ.get("ENABLE_PREWARM_EMBEDDINGS", "false").lower() in ("true", "1"):
+    if settings.ENABLE_PREWARM_EMBEDDINGS:
         try:
             from backend.memory.embeddings import embed_text
-            asyncio.create_task(asyncio.to_thread(embed_text, "init"))
+            task = asyncio.create_task(asyncio.to_thread(embed_text, "init"), name="prewarm_embeddings")
+            background_tasks.append(task)
         except Exception as exc:
             logger.warning("Failed to pre-warm embeddings: %s", exc)
 
-    # Start 5-second SensorGenerator background loop
+    # Start 5-second SensorGenerator background loop (tracked for clean shutdown)
     try:
         sensor_generator = SensorGenerator(
             db_path=db_path,
             ws_manager=manager,
         )
-        asyncio.create_task(sensor_generator.run())
+        sg_task = asyncio.create_task(sensor_generator.run(), name="sensor_generator_loop")
+        background_tasks.append(sg_task)
         logger.info("Sensor generator online — 5s push loop active")
     except Exception as exc:
         logger.warning("Failed to start SensorGenerator: %s", exc)
@@ -416,13 +435,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     yield
 
     # ── Shutdown ─────────────────────────────────────────────────────────── #
+    for task in background_tasks:
+        if not task.done():
+            task.cancel()
+    if background_tasks:
+        await asyncio.gather(*background_tasks, return_exceptions=True)
+
     await autonomous_supervisor.stop()
     await sim_service.stop()
     try:
         from backend.db.postgres_db import close_postgres_pool
         await close_postgres_pool()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Error closing PostgreSQL pool: %s", exc)
     await bus.shutdown()
     logger.info("VIGIL backend shutting down")
 
@@ -438,18 +463,7 @@ app = FastAPI(
 )
 
 # CORS -----------------------------------------------------------------------
-_allowed_origins: list[str] = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:5174",
-    "http://127.0.0.1:5174",
-    "http://localhost:5175",
-    "http://127.0.0.1:5175",
-    "*",
-]
-_vite_origin = os.environ.get("VITE_ORIGIN", "")
-if _vite_origin and _vite_origin not in _allowed_origins:
-    _allowed_origins.append(_vite_origin)
+_allowed_origins: list[str] = settings.get_allowed_origins()
 
 app.add_middleware(
     CORSMiddleware,
@@ -487,10 +501,105 @@ app.include_router(ws_router)     # /ws/session/{session_id}
 app.include_router(audio_router)  # /ws/audio/{case_id}
 
 
-# Health check ---------------------------------------------------------------
+# Health checks --------------------------------------------------------------
 @app.get("/health")
 async def health() -> dict:
-    return {"status": "ok", "version": "1.0.0"}
+    """Fast process liveness probe (does not expose secrets)."""
+    return {
+        "status": "ok",
+        "version": "1.0.0",
+        "env": settings.APP_ENV,
+    }
+
+
+@app.get("/health/ready")
+async def health_ready() -> JSONResponse:
+    """Readiness probe reporting accurate dependency availability (no secrets)."""
+    # 1. Database check (required)
+    db_status = "unavailable"
+    db_error: str | None = None
+    try:
+        async with get_db() as db:
+            await db.execute("SELECT 1")
+        db_status = "available"
+    except Exception as exc:
+        db_error = type(exc).__name__
+        logger.warning("Readiness DB check failed: %s", exc)
+
+    # 2. Qdrant check (optional / degradable)
+    qdrant_info: dict = {"status": "unavailable"}
+    try:
+        from backend.memory.client import probe_qdrant_health
+        qdrant_info = await asyncio.to_thread(probe_qdrant_health, 1.5)
+    except Exception as exc:
+        qdrant_info = {"status": "unavailable", "error": type(exc).__name__}
+
+    # 3. LLM configuration presence (booleans only, never credential values)
+    key_status = settings.provider_key_status()
+    llm_ready = key_status.get(settings.LLM_PROVIDER, False)
+
+    # 4. Simulator status
+    sim_status = "unavailable"
+    try:
+        from backend.simulator.service import get_simulator_service
+        sim_status = "available" if get_simulator_service(bus)._running else "stopped"
+    except Exception:
+        sim_status = "unavailable"
+
+    # 5. ML model registry status
+    ml_status: dict[str, str] = {}
+    try:
+        from backend.ml.registry.loader import load_model_registry
+        registry = load_model_registry()
+        for name, entry in registry.items():
+            path = Path(entry.get("artifact_path", "")) if isinstance(entry, dict) else Path("")
+            ml_status[name] = "available" if path and path.exists() else "unavailable"
+    except Exception:
+        ml_status = {}
+
+    deps: dict = {
+        "database": {
+            "status": db_status,
+            "engine": get_db_engine_name(),
+            **({"error": db_error} if db_error else {}),
+        },
+        "qdrant": {
+            "status": qdrant_info.get("status", "unavailable"),
+            "api_key_configured": bool(qdrant_info.get("api_key_configured", False)),
+        },
+        "llm": {
+            "provider": settings.LLM_PROVIDER,
+            "model": settings.LLM_MODEL,
+            "status": "configured" if llm_ready else "unconfigured",
+            "providers_configured": {
+                k: v for k, v in key_status.items()
+                if k in ("ollama", "groq", "google", "nvidia", "openai", "anthropic")
+            },
+        },
+        "simulator": {
+            "status": sim_status,
+            "enabled": settings.SIMULATOR_ENABLED,
+        },
+        "ml_models": ml_status,
+    }
+
+    required_ok = db_status == "available"
+    optional_degraded = (
+        qdrant_info.get("status") != "available"
+        or not llm_ready
+        or any(v != "available" for v in ml_status.values())
+    )
+    overall = "not_ready" if not required_ok else ("degraded" if optional_degraded else "ready")
+    http_code = 200 if required_ok else 503
+
+    return JSONResponse(
+        status_code=http_code,
+        content={
+            "status": overall,
+            "version": "1.0.0",
+            "dependencies": deps,
+        },
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -500,10 +609,10 @@ async def health() -> dict:
 if __name__ == "__main__":  # pragma: no cover
     import uvicorn
 
-    port = int(os.environ.get("PORT", os.environ.get("API_PORT", 8000)))
+    port = int(os.environ.get("PORT", settings.API_PORT))
     uvicorn.run(
         "backend.main:app",
-        host=os.environ.get("API_HOST", "0.0.0.0"),
+        host=settings.API_HOST,
         port=port,
         reload=False,
     )

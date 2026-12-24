@@ -118,21 +118,18 @@ async def answer_operator_question(question: str, current_focus_zone: Optional[s
         equipment_data = factory_state.get("equipment", [])
 
         # SQLite query for live permits, cases, and maintenance records
-        import sqlite3
-        db_path = os.environ.get("SQLITE_PATH", "./vigil.db")
+        from backend.db.db import get_db
         permits_list = []
         cases_list = []
         maint_list = []
         try:
-            conn = sqlite3.connect(db_path)
-            conn.row_factory = sqlite3.Row
-            p_rows = conn.execute("SELECT permit_id, zone_id, permit_type, status, holder, window_start, window_end FROM permits").fetchall()
-            permits_list = [dict(r) for r in p_rows]
-            c_rows = conn.execute("SELECT case_id, zone_id, tier, state, compound_score FROM cases").fetchall()
-            cases_list = [dict(r) for r in c_rows]
-            m_rows = conn.execute("SELECT record_id, equipment_id, fault_code, logged_at FROM maintenance_records").fetchall()
-            maint_list = [dict(r) for r in m_rows]
-            conn.close()
+            async with get_db() as db:
+                cur = await db.execute("SELECT permit_id, zone_id, permit_type, status, holder, window_start, window_end FROM permits")
+                permits_list = [dict(r) for r in await cur.fetchall()]
+                cur = await db.execute("SELECT case_id, zone_id, tier, state, compound_score FROM cases")
+                cases_list = [dict(r) for r in await cur.fetchall()]
+                cur = await db.execute("SELECT record_id, equipment_id, fault_code, logged_at FROM maintenance_records")
+                maint_list = [dict(r) for r in await cur.fetchall()]
         except Exception as db_err:
             logger.warning(f"Error reading SQLite permits/cases: {db_err}")
 
@@ -317,17 +314,15 @@ async def process_voice_command(case_id: str, text: str, current_zone: Optional[
     # Check if case has pending authorization
     is_auth_decision = False
     if is_pos or is_neg:
-        import sqlite3
-        db_path = os.environ.get("SQLITE_PATH", "./vigil.db")
+        from backend.db.db import get_db
         try:
-            conn = sqlite3.connect(db_path)
-            conn.row_factory = sqlite3.Row
-            row = conn.execute("SELECT state FROM cases WHERE case_id = ?", (case_id,)).fetchone()
-            conn.close()
+            async with get_db() as db:
+                cur = await db.execute("SELECT state FROM cases WHERE case_id = ?", (case_id,))
+                row = await cur.fetchone()
             if row and row["state"] == "AWAITING_RESPONSE":
                 is_auth_decision = True
-        except Exception:
-            pass
+        except Exception as db_err:
+            logger.warning("Failed to inspect case %s state: %s", case_id, db_err)
 
     if is_auth_decision:
         approved = is_pos and not is_neg

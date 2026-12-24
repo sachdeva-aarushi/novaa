@@ -427,11 +427,9 @@ async def get_production_kpis() -> dict:
 
 
 async def _get_active_permits_count() -> int:
-    import os
     from backend.db.db import get_db
-    db_path = os.environ.get("SQLITE_PATH", "./vigil.db")
     try:
-        async with get_db(db_path) as db:
+        async with get_db() as db:
             cursor = await db.execute("SELECT COUNT(*) as cnt FROM permits WHERE status = 'active'")
             row = await cursor.fetchone()
             return row["cnt"] if row else 0
@@ -442,11 +440,9 @@ async def _get_active_permits_count() -> int:
 @router.get("/permits")
 async def get_active_permits() -> list[dict]:
     """Return all persisted permits-to-work from the SQLite database."""
-    import os
     from backend.db.db import get_db
-    db_path = os.environ.get("SQLITE_PATH", "./vigil.db")
     try:
-        async with get_db(db_path) as db:
+        async with get_db() as db:
             cursor = await db.execute(
                 """
                 SELECT permit_id, permit_type, zone_id, holder as issued_to, status,

@@ -1,6 +1,6 @@
 """backend/api/routes_voice_command.py — Voice Command & Multi-Agent Query API endpoints."""
 import logging
-from fastapi import APIRouter, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel
 from typing import Optional, List
 from backend.voice.asr_client import transcribe_utterance

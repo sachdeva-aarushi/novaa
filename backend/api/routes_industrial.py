@@ -119,27 +119,22 @@ async def get_telemetry_timeseries(
     limit: int = Query(default=30, ge=1, le=100),
 ) -> List[Dict[str, Any]]:
     """Retrieve historical time-series observations for an asset."""
-    import os
-    import sqlite3
-    from backend.db.db import DEFAULT_DB_PATH
-    db_path = os.environ.get("SQLITE_DB_PATH", os.environ.get("SQLITE_PATH", str(DEFAULT_DB_PATH)))
+    from backend.db.db import get_db
     entries = []
     try:
-        conn = sqlite3.connect(db_path)
-        conn.row_factory = sqlite3.Row
-        cur = conn.cursor()
-        rows = cur.execute(
-            """
-            SELECT id, ts, zone_id, sensor_type, value, unit, is_anomaly
-            FROM sensor_readings
-            ORDER BY id DESC
-            LIMIT ?
-            """,
-            (limit,)
-        ).fetchall()
-        for r in rows:
-            entries.append(dict(r))
-        conn.close()
+        async with get_db() as db:
+            cur = await db.execute(
+                """
+                SELECT id, ts, zone_id, sensor_type, value, unit, is_anomaly
+                FROM sensor_readings
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            )
+            rows = await cur.fetchall()
+            for r in rows:
+                entries.append(dict(r))
     except Exception as exc:
         logger.warning("Telemetry timeseries query fallback: %s", exc)
     return entries

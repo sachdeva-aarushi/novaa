@@ -60,13 +60,11 @@ async def handle(
 async def suspend_permit(case_id: str, reason: str = "") -> dict:
     """Convenience wrapper — suspends the first active permit for a case zone."""
     import logging
-    import os
     from backend.db.db import get_db as _get_db
     from backend.bus.event_bus import bus
     logger = logging.getLogger(__name__)
-    db_path = os.environ.get("SQLITE_PATH", "./vigil.db")
     try:
-        async with _get_db(db_path) as db:
+        async with _get_db() as db:
             cursor = await db.execute(
                 "SELECT permit_id, zone_id FROM permits WHERE status='active' LIMIT 1"
             )

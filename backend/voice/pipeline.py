@@ -17,6 +17,7 @@ import asyncio
 import logging
 import time
 from datetime import datetime, timezone
+from typing import Any, AsyncIterator, Dict, Optional, Union
 from backend.config import settings
 from backend.operational_context.models import OperationalCase
 from backend.voice.asr_client import has_speech_energy

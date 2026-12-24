@@ -6,29 +6,25 @@ Provides:
 - ``ensure_collections()`` — idempotent creation of all 8 VIGIL collections.
 - Direct access to the underlying ``qdrant_client.QdrantClient`` via ``.qclient``.
 
-On import, a module-level health check logs a clear warning if Qdrant is
-unreachable — but does **not** raise, so dependent modules can still import
-and degrade gracefully.
+On import, **no** network calls are performed. Use ``health_check()`` during
+application lifespan startup or readiness probes to verify connectivity.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import time
 from typing import Any
 
-import time
-from dotenv import load_dotenv
 from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import UnexpectedResponse
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
+from backend.config import settings
 from qdrant.collections.schema import ALL_COLLECTION_NAMES, COLLECTION_CONFIGS
 
 logger = logging.getLogger(__name__)
-
-# Load environment variables from repo-root .env file if present
-load_dotenv()
 
 DEFAULT_QDRANT_URL = "http://localhost:6333"
 
@@ -47,19 +43,26 @@ class QdrantMemoryClient:
         url: str | None = None,
         api_key: str | None = None,
         location: str | None = None,
+        timeout: float = 5.0,
     ) -> None:
-        self.url = url or os.getenv("QDRANT_URL") or DEFAULT_QDRANT_URL
-        self.api_key = api_key if api_key is not None else os.getenv("QDRANT_API_KEY")
+        self.url = url or os.getenv("QDRANT_URL") or settings.QDRANT_URL or DEFAULT_QDRANT_URL
+        env_key = os.getenv("QDRANT_API_KEY")
+        if api_key is not None:
+            self.api_key = api_key
+        elif env_key is not None:
+            self.api_key = env_key
+        else:
+            self.api_key = settings.QDRANT_API_KEY or None
         self.location = location
-        self.prefix = os.getenv("QDRANT_COLLECTION_PREFIX") or "vigil_"
+        self.prefix = os.getenv("QDRANT_COLLECTION_PREFIX") or settings.QDRANT_COLLECTION_PREFIX or "vigil_"
 
         if location:
             self.qclient = QdrantClient(location=location)
         else:
             self.qclient = QdrantClient(
                 url=self.url,
-                api_key=self.api_key,
-                timeout=30,
+                api_key=self.api_key or None,
+                timeout=timeout,
                 check_compatibility=False,
             )
 
@@ -73,17 +76,19 @@ class QdrantMemoryClient:
     # Health
     # ------------------------------------------------------------------
 
-    def health_check(self) -> bool:
+    def health_check(self, retries: int = 1, retry_delay: float = 0.0) -> bool:
         """Return ``True`` if Qdrant responds, ``False`` otherwise."""
-        for attempt in range(3):
+        attempts = max(1, retries)
+        for attempt in range(attempts):
             try:
                 self.qclient.get_collections()
                 return True
             except Exception as exc:
-                if attempt == 2:
+                if attempt == attempts - 1:
                     logger.warning("Qdrant health check failed at %s: %s", self.url, exc)
                     return False
-                time.sleep(1)
+                if retry_delay > 0:
+                    time.sleep(retry_delay)
         return False
 
     # ------------------------------------------------------------------
@@ -235,25 +240,36 @@ class QdrantMemoryClient:
 
 
 # ------------------------------------------------------------------
-# Module-level liveness probe (warning only, never raises)
+# Lazy singleton & explicit startup probe (never runs on import)
 # ------------------------------------------------------------------
 
-def _startup_health_check() -> None:
+_singleton_client: QdrantMemoryClient | None = None
+
+
+def get_client() -> QdrantMemoryClient:
+    """Return a lazily initialized QdrantMemoryClient singleton."""
+    global _singleton_client
+    if _singleton_client is None:
+        _singleton_client = QdrantMemoryClient()
+    return _singleton_client
+
+
+def probe_qdrant_health(timeout: float = 2.0) -> dict[str, Any]:
+    """Run a bounded Qdrant liveness probe without raising or exposing secrets."""
+    url = os.getenv("QDRANT_URL") or settings.QDRANT_URL or DEFAULT_QDRANT_URL
     try:
-        _probe = QdrantMemoryClient()
-        if _probe.health_check():
-            logger.info("Qdrant is reachable at %s", _probe.url)
-        else:
-            logger.warning(
-                "Qdrant is NOT reachable at %s — memory layer will degrade.",
-                _probe.url,
-            )
-    except Exception:
-        target_url = os.getenv("QDRANT_URL") or DEFAULT_QDRANT_URL
-        logger.warning(
-            "Qdrant is NOT reachable at %s — memory layer will degrade.",
-            target_url,
-        )
-
-
-_startup_health_check()
+        probe = QdrantMemoryClient(url=url, timeout=timeout)
+        ok = probe.health_check(retries=1, retry_delay=0.0)
+        return {
+            "status": "available" if ok else "unavailable",
+            "url": url,
+            "api_key_configured": bool(probe.api_key),
+        }
+    except Exception as exc:
+        logger.warning("Qdrant probe failed for %s: %s", url, exc)
+        return {
+            "status": "unavailable",
+            "url": url,
+            "api_key_configured": bool(settings.QDRANT_API_KEY),
+            "error": type(exc).__name__,
+        }

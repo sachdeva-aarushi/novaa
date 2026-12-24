@@ -102,8 +102,13 @@ class BackgroundSimulatorService:
         self._incident_alert_spoken = False
 
     async def start(self) -> None:
-        enabled = os.environ.get("SIMULATOR_ENABLED", "true").lower() in ("true", "1")
-        if not enabled:
+        from backend.config import settings
+        enabled = os.environ.get("SIMULATOR_ENABLED")
+        if enabled is not None:
+            is_enabled = enabled.lower() in ("true", "1")
+        else:
+            is_enabled = settings.SIMULATOR_ENABLED
+        if not is_enabled:
             logger.info("Internal Simulator Service is disabled (SIMULATOR_ENABLED=false)")
             return
 

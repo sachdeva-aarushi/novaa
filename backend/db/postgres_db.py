@@ -179,8 +179,15 @@ _pool: Optional[asyncpg.Pool] = None
 
 
 def get_postgres_url() -> Optional[str]:
-    """Retrieve the PostgreSQL connection string from environment if set."""
-    return os.environ.get("POSTGRES_URL") or os.environ.get("DATABASE_URL")
+    """Retrieve the PostgreSQL connection string from settings/environment if set."""
+    env_url = os.environ.get("POSTGRES_URL") or os.environ.get("DATABASE_URL")
+    if env_url:
+        return env_url
+    try:
+        from backend.config import settings
+        return settings.get_postgres_url()
+    except Exception:
+        return None
 
 
 async def get_pg_pool() -> Optional[asyncpg.Pool]:

@@ -11,8 +11,10 @@ services:
         value: 3.11.9
       - key: PYTHONPATH
         value: .
-      - key: SQLITE_PATH
-        value: ./vigil.db
+      - key: APP_ENV
+        value: production
+      - key: SQLITE_DB_PATH
+        value: ./backend/vigil.db
       - key: SIMULATOR_ENABLED
         value: "true"
       - key: RIME_API_KEY
@@ -21,6 +23,10 @@ services:
         sync: false
       - key: GROQ_API_KEY
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
       - key: QDRANT_URL
         sync: false
       - key: QDRANT_API_KEY
@@ -28,7 +34,9 @@ services:
       - key: LLM_PROVIDER
         value: groq
       - key: LLM_MODEL
-        value: llama3.1:8b
+        value: openai/gpt-oss-120b
+      - key: FRONTEND_ORIGIN
+        sync: false
       - key: VITE_ORIGIN
         sync: false
 

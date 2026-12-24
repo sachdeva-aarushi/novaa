@@ -283,23 +283,101 @@ CREATE TABLE IF NOT EXISTS runtime_cases (
 """
 
 
+MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+
+
+def _is_memory_db(db_path: str | None) -> bool:
+    """Return True if *db_path* refers to an in-memory SQLite database."""
+    if not db_path:
+        return False
+    return db_path == ":memory:" or db_path.startswith("file::memory:")
+
+
 def _default_db_path(db_path: str | None) -> str:
-    """Resolve the DB path: explicit arg > SQLITE_DB_PATH env var > DEFAULT_DB_PATH."""
-    p = db_path or os.environ.get("SQLITE_DB_PATH") or str(DEFAULT_DB_PATH)
+    """Resolve the DB path: explicit arg > SQLITE_DB_PATH env > settings > DEFAULT_DB_PATH.
+
+    In-memory SQLite specifiers (``:memory:``, ``file::memory:...``) are returned
+    verbatim and are never normalized as filesystem paths.
+    """
+    if db_path is not None and _is_memory_db(str(db_path)):
+        return str(db_path)
+
+    configured = os.environ.get("SQLITE_DB_PATH")
+    if not configured:
+        try:
+            from backend.config import settings
+            configured = settings.SQLITE_DB_PATH
+        except Exception:
+            configured = None
+
+    p = str(db_path) if db_path is not None else (configured or str(DEFAULT_DB_PATH))
+    if _is_memory_db(p):
+        return p
+
     path_obj = Path(p)
     if path_obj.is_absolute():
         path_obj.parent.mkdir(parents=True, exist_ok=True)
         return str(path_obj)
-    
-    # If path already starts with 'backend/' and DB_DIR is that backend directory
-    if (Path.cwd() / path_obj).resolve().parent.exists():
-        target = (Path.cwd() / path_obj).resolve()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        return str(target)
-    
+
+    # If path already resolves cleanly relative to CWD (e.g. ./backend/vigil.db)
+    cwd_target = (Path.cwd() / path_obj).resolve()
+    if cwd_target.parent.exists():
+        cwd_target.parent.mkdir(parents=True, exist_ok=True)
+        return str(cwd_target)
+
     target = (DB_DIR / path_obj.name).resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
     return str(target)
+
+
+def get_canonical_db_path(db_path: str | Path | None = None) -> str:
+    """Public helper returning the canonical resolved SQLite DB path."""
+    return _default_db_path(str(db_path) if db_path is not None else None)
+
+
+_MIGRATIONS_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    filename    TEXT PRIMARY KEY,
+    applied_at  TEXT NOT NULL DEFAULT (datetime('now', 'utc'))
+);
+"""
+
+
+def _list_migration_files() -> list[Path]:
+    """Return sorted SQL migration files from ``backend/db/migrations``."""
+    if not MIGRATIONS_DIR.exists():
+        return []
+    return sorted(p for p in MIGRATIONS_DIR.glob("*.sql") if p.is_file())
+
+
+async def run_migrations(db_path: str | None = None) -> list[str]:
+    """Apply any unapplied SQL migrations idempotently and return applied filenames."""
+    resolved_path = _default_db_path(db_path)
+    applied_now: list[str] = []
+    files = _list_migration_files()
+    if not files:
+        return applied_now
+
+    async with aiosqlite.connect(resolved_path) as db:
+        await db.executescript(_MIGRATIONS_TABLE_SQL)
+        cursor = await db.execute("SELECT filename FROM schema_migrations")
+        already_applied = {row[0] for row in await cursor.fetchall()}
+
+        for sql_file in files:
+            if sql_file.name in already_applied:
+                continue
+            sql_text = sql_file.read_text(encoding="utf-8")
+            await db.executescript(sql_text)
+            await db.execute(
+                "INSERT INTO schema_migrations (filename) VALUES (?)",
+                (sql_file.name,),
+            )
+            applied_now.append(sql_file.name)
+        await db.commit()
+
+    if applied_now:
+        logger.info("NOVA: applied %d DB migration(s): %s", len(applied_now), ", ".join(applied_now))
+    return applied_now
 
 
 def get_connection(db_path: str | Path | None = None):
@@ -310,18 +388,21 @@ def get_connection(db_path: str | Path | None = None):
 
     Args:
         db_path: Path to the SQLite file, or ':memory:'. Defaults to
-            SQLITE_DB_PATH env var, then DEFAULT_DB_PATH.
+            SQLITE_DB_PATH env var / settings, then DEFAULT_DB_PATH.
 
     Returns:
         An open ``sqlite3.Connection`` with ``row_factory = sqlite3.Row``.
     """
     import sqlite3
 
-    resolved_path = _default_db_path(str(db_path) if db_path is not None else None)
-    conn = sqlite3.connect(resolved_path)
+    raw = str(db_path) if db_path is not None else None
+    resolved_path = _default_db_path(raw)
+    is_uri = resolved_path.startswith("file:")
+    conn = sqlite3.connect(resolved_path, uri=is_uri)
     conn.row_factory = sqlite3.Row
     with conn:
         conn.executescript(SCHEMA_SQL)
+        conn.executescript(_MIGRATIONS_TABLE_SQL)
     return conn
 
 
@@ -337,11 +418,10 @@ def get_db_engine_name() -> str:
 
 
 async def init_db(db_path: str | None = None) -> None:
-    """Execute the schema against *db_path* asynchronously.
+    """Execute the schema and migrations against *db_path* asynchronously.
 
     Also attempts PostgreSQL schema initialization if POSTGRES_URL is configured.
-    Safe to call on every startup — every statement is
-    ``CREATE TABLE IF NOT EXISTS``.
+    Safe to call on every startup — every statement is idempotent.
     """
     # Attempt PostgreSQL schema init if configured
     try:
@@ -356,7 +436,9 @@ async def init_db(db_path: str | None = None) -> None:
     resolved_path = _default_db_path(db_path)
     async with aiosqlite.connect(resolved_path) as db:
         await db.executescript(SCHEMA_SQL)
+        await db.executescript(_MIGRATIONS_TABLE_SQL)
         await db.commit()
+    await run_migrations(resolved_path)
     logger.info("VIGIL: database schema initialised at %s", resolved_path)
 
 

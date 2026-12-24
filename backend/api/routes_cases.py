@@ -97,7 +97,8 @@ _STUB_CASE_MAP: dict[str, CaseRow] = {c.case_id: c for c in _STUB_CASES}
 # ── helpers ──────────────────────────────────────────────────────────────── #
 
 def _db_path() -> str:
-    return os.environ.get("SQLITE_PATH", "./vigil.db")
+    from backend.db.db import get_canonical_db_path
+    return get_canonical_db_path()
 
 
 def _now_iso() -> str:

@@ -129,19 +129,20 @@ class ResponseOrchestratorAgent:
             if tool_call.tool_name == "permit_suspend":
                 permit_id = tool_call.parameters.get("permit_id")
                 if not permit_id or permit_id == "UNKNOWN_PERMIT":
-                    import sqlite3, os
-                    db_path = os.environ.get("SQLITE_PATH", "./vigil.db")
+                    from backend.db.db import get_db
                     try:
-                        conn = sqlite3.connect(db_path)
-                        conn.row_factory = sqlite3.Row
-                        cur = conn.execute("SELECT permit_id FROM permits WHERE status='active' AND (zone_id=? OR zone_id IS NULL) LIMIT 1", (assessment.zone_id,))
-                        row = cur.fetchone()
-                        if row:
-                            permit_id = row["permit_id"]
-                            tool_call.parameters["permit_id"] = permit_id
-                        conn.close()
-                    except Exception:
-                        permit_id = "P-2291"
+                        async with get_db() as db:
+                            cur = await db.execute(
+                                "SELECT permit_id FROM permits WHERE status='active' AND (zone_id=? OR zone_id IS NULL) LIMIT 1",
+                                (assessment.zone_id,),
+                            )
+                            row = await cur.fetchone()
+                            if row:
+                                permit_id = row["permit_id"]
+                                tool_call.parameters["permit_id"] = permit_id
+                    except Exception as exc:
+                        logger.warning("Failed to resolve active permit for zone %s: %s", assessment.zone_id, exc)
+                        permit_id = "UNKNOWN_PERMIT"
                 
                 await bus.publish("ui.directive", {
                     "type": "ui.focus_permit",

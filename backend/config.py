@@ -9,14 +9,18 @@ Variable names and defaults mirror ``.env.example``.
 
 from __future__ import annotations
 
-from typing import Literal
+import re
+from typing import Any, Literal
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+_INLINE_COMMENT_RE = re.compile(r"\s+#.*$")
+
+
 class Settings(BaseSettings):
-    """All VIGIL configuration, loaded from environment / ``.env``."""
+    """All VIGIL/NOVA configuration, loaded from environment / ``.env``."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -28,11 +32,17 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     BACKEND_HOST: str = "0.0.0.0"
     BACKEND_PORT: int = 8000
+    API_HOST: str = "0.0.0.0"
+    API_PORT: int = 8000
     FRONTEND_ORIGIN: str = "http://localhost:5173"
+    VITE_ORIGIN: str = ""
+    ALLOWED_ORIGINS: str = ""
     SESSION_SECRET: str = ""
+    ENABLE_DEBUG_TRANSPORT: bool = False
+    ENABLE_PREWARM_EMBEDDINGS: bool = False
 
     # ── LLM ────────────────────────────────────────────────────────────────
-    LLM_PROVIDER: Literal["ollama", "openai", "anthropic", "google", "groq"] = "ollama"
+    LLM_PROVIDER: Literal["ollama", "openai", "anthropic", "google", "groq", "nvidia"] = "ollama"
     LLM_MODEL: str = "llama3.1:8b"
     LLM_API_KEY: str = ""
     LLM_API_BASE_URL: str = ""
@@ -75,16 +85,18 @@ class Settings(BaseSettings):
     RIME_SPEAKER: str = "astra"
     RIME_API_BASE_URL: str = "https://users.rime.ai"
 
-
     # ── Qdrant ─────────────────────────────────────────────────────────────
     QDRANT_URL: str = "http://localhost:6333"
     QDRANT_API_KEY: str = ""
     QDRANT_COLLECTION_PREFIX: str = "vigil_"
 
-    # ── SQLite ─────────────────────────────────────────────────────────────
+    # ── Databases ──────────────────────────────────────────────────────────
     SQLITE_DB_PATH: str = "./backend/vigil.db"
+    POSTGRES_URL: str = ""
+    DATABASE_URL: str = ""
 
     # ── Data simulator ─────────────────────────────────────────────────────
+    SIMULATOR_ENABLED: bool = True
     SIMULATOR_MODE: str = "scripted"
     SIMULATOR_DEFAULT_SCENARIO: str = "hero_scenario"
 
@@ -96,31 +108,108 @@ class Settings(BaseSettings):
     @field_validator("*", mode="before")
     @classmethod
     def _strip_inline_comments(cls, v: Any) -> Any:
-        if isinstance(v, str) and "#" in v:
-            return v.split("#")[0].strip()
+        if isinstance(v, str):
+            stripped = v.strip()
+            if stripped.startswith("#"):
+                return ""
+            return _INLINE_COMMENT_RE.sub("", stripped).strip()
         return v
 
     @field_validator("LLM_MODEL", mode="before")
     @classmethod
     def _default_llm_model_if_empty(cls, v: Any) -> Any:
         if isinstance(v, str):
-            cleaned = v.split("#")[0].strip()
-            if not cleaned:
+            cleaned = _INLINE_COMMENT_RE.sub("", v.strip()).strip()
+            if not cleaned or cleaned.startswith("#"):
                 return "llama3.1:8b"
             return cleaned
         return v
 
     @model_validator(mode="after")
     def _require_api_key_for_hosted_providers(self) -> "Settings":
-        """If ``LLM_PROVIDER`` is a hosted provider, ``LLM_API_KEY`` must be
-        set — fail early with a clear message rather than deep inside a
-        request handler.
+        """Validate provider-specific credentials for hosted LLM providers.
+
+        Ollama runs locally and requires no hosted API key.
         """
-        if self.LLM_PROVIDER != "ollama" and not self.LLM_API_KEY:
+        provider = self.LLM_PROVIDER
+        if provider == "ollama":
+            return self
+        if provider == "groq":
+            if not (self.GROQ_API_KEY or self.LLM_API_KEY):
+                raise ValueError(
+                    "GROQ_API_KEY (or LLM_API_KEY) is required when LLM_PROVIDER == 'groq'"
+                )
+            return self
+        if provider == "google":
+            if not (self.GEMINI_API_KEY or self.LLM_API_KEY):
+                raise ValueError(
+                    "GEMINI_API_KEY (or LLM_API_KEY) is required when LLM_PROVIDER == 'google'"
+                )
+            return self
+        if provider == "nvidia":
+            if not (self.NVIDIA_API_KEY or self.LLM_API_KEY):
+                raise ValueError(
+                    "NVIDIA_API_KEY (or LLM_API_KEY) is required when LLM_PROVIDER == 'nvidia'"
+                )
+            return self
+        if not self.LLM_API_KEY:
             raise ValueError(
-                "LLM_API_KEY is required when LLM_PROVIDER != 'ollama'"
+                f"LLM_API_KEY is required when LLM_PROVIDER == '{provider}'"
             )
         return self
+
+    # ── Helpers ────────────────────────────────────────────────────────────
+
+    def get_postgres_url(self) -> str | None:
+        """Return configured PostgreSQL URL if set."""
+        url = (self.POSTGRES_URL or self.DATABASE_URL).strip()
+        return url or None
+
+    def get_allowed_origins(self) -> list[str]:
+        """Return explicit trusted CORS origins (never wildcard ``*``)."""
+        origins: list[str] = []
+
+        def _add(origin: str) -> None:
+            cleaned = origin.strip().rstrip("/")
+            if cleaned and cleaned != "*" and cleaned not in origins:
+                origins.append(cleaned)
+
+        is_prod = self.APP_ENV.lower() in ("production", "prod")
+        if not is_prod:
+            for dev_origin in (
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+                "http://localhost:5174",
+                "http://127.0.0.1:5174",
+                "http://localhost:5175",
+                "http://127.0.0.1:5175",
+            ):
+                _add(dev_origin)
+
+        if self.FRONTEND_ORIGIN:
+            _add(self.FRONTEND_ORIGIN)
+        if self.VITE_ORIGIN:
+            _add(self.VITE_ORIGIN)
+        if self.ALLOWED_ORIGINS:
+            for item in self.ALLOWED_ORIGINS.split(","):
+                _add(item)
+
+        return origins
+
+    def provider_key_status(self) -> dict[str, bool]:
+        """Return boolean presence of provider credentials (never values)."""
+        return {
+            "ollama": True,
+            "groq": bool(self.GROQ_API_KEY or self.LLM_API_KEY),
+            "google": bool(self.GEMINI_API_KEY or self.LLM_API_KEY),
+            "nvidia": bool(self.NVIDIA_API_KEY or self.LLM_API_KEY),
+            "openai": bool(self.LLM_API_KEY),
+            "anthropic": bool(self.LLM_API_KEY),
+            "qdrant_api_key": bool(self.QDRANT_API_KEY),
+            "deepgram": bool(self.DEEPGRAM_API_KEY),
+            "gnani": bool(self.GNANI_API_KEY),
+            "rime": bool(self.RIME_API_KEY),
+        }
 
 
 # Module-level singleton — loaded once at import time.
