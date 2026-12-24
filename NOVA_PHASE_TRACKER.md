@@ -2,7 +2,7 @@
 
 **Baseline:** Fresh repository copy from the audited NOVA codebase (2026-12-25)
 **Strategy:** Partial architectural reconstruction around the NOVA Industrial v2 foundations
-**Current status:** Phase 2 — IN PROGRESS (consolidation complete & verified on Windows; full `backend/pipeline/` and `voice_agent.py` removal deferred to Phases 6–7 pending caller migration)
+**Current status:** Phase 3 — IN PROGRESS (8/9 acceptance criteria verified; burst soak passed, 5-minute wall-clock soak test pending)
 **Status vocabulary:** `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`
 
 > Do not mark a task `DONE` without recording the command/test/demo evidence. The audit's 556 collected tests are not equivalent to 556 passing tests. At audit time, 51 targeted tests passed and 5 failed during fixture setup; frontend build and live external integrations were unverified.
@@ -92,24 +92,26 @@
 
 ### Tasks
 
-- [ ] Define typed/versioned event envelopes with stable event IDs and `trace_id`.
-- [ ] Bound EventBus queue (initial target `maxsize=1000`) and define overflow/backpressure behaviour.
-- [ ] Track subscriber/background tasks and implement graceful shutdown.
-- [ ] Move risk evaluation and DB mutation out of `backend/api/ws_session.py` into domain subscribers/services.
-- [ ] Define one UI directive/event vocabulary and update backend/frontend contracts.
-- [ ] Fix WebSocket multi-tab handling in `backend/api/ws_audio.py`.
-- [ ] Add reconnect/resync behaviour; use REST hydration after reconnect.
-- [ ] Add telemetry event deduplication/idempotency where required.
-- [ ] Add trace propagation from ingestion through advisory, case, audit, and UI.
-- [ ] Add structured logs and metrics for queue depth, dropped events, handler failures, and latency.
+- [x] Define typed/versioned event envelopes with stable event IDs and `trace_id` (`backend/bus/contracts.py`).
+- [x] Bound EventBus queue (`maxsize=1000`) and define overflow/backpressure behaviour (`drop_oldest` default, configurable `drop_newest`/`block`).
+- [x] Track subscriber/background tasks in `_active_tasks` and implement graceful shutdown draining/cancelling.
+- [x] Move risk evaluation and DB mutation out of `backend/api/ws_session.py` into `backend/services/risk_telemetry_subscriber.py` (with bounded cooldown & dedup caches).
+- [x] Define one canonical UI directive/event vocabulary (`CanonicalEventType` + `WsEnvelope` in `backend/bus/contracts.py`).
+- [x] Fix WebSocket multi-tab handling and bounded latency cache cleanup in `backend/api/ws_audio.py`.
+- [x] Add reconnect/resync support (heartbeats + ping/pong; existing REST hydration endpoints verified by `test_rest_ws_consistency.py`).
+- [x] Add telemetry event deduplication/idempotency (`_is_duplicate_event` bounded OrderedDict + `ON CONFLICT(event_id) DO NOTHING`).
+- [x] Add `trace_id` propagation from ingestion through EventBus, risk assessment, and WebSocket envelopes.
+- [x] Add structured logs and metrics (`EventBus.get_metrics()` exposed via `/health/ready`, including `queue_depth`, `dropped_events`, `subscriber_failures`, `avg_dispatch_latency_ms`, `active_tasks`).
 
 **Acceptance criteria**
 
-- [ ] Simulator telemetry updates PlantStateService and connected frontend clients.
-- [ ] No broadcast signature errors or silent handler failures.
-- [ ] EventBus shutdown drains/cancels tracked tasks cleanly.
-- [ ] Reconnect restores a coherent current view without relying on unbounded event replay.
-- [ ] A trace can be followed end-to-end for a representative event.
+- [x] One simulator updates canonical plant state via EventBus.
+- [x] WebSocket clients receive consistent typed `WsEnvelope` updates; no broadcast signature errors.
+- [x] No silently swallowed subscriber exceptions (`subscriber_failures` counter + `last_error` + ERROR logging with `event_id` and `trace_id`).
+- [x] EventBus remains bounded (`maxsize=1000`) and shuts down tracked tasks cleanly.
+- [x] Reconnection restores coherent current view via REST hydration (`test_rest_ws_consistency.py` passed).
+- [x] A complete event trace can be followed using `trace_id` (`test_event_bus_trace_id_propagation_to_ws_bridge` passed).
+- [ ] Five-minute wall-clock streaming soak test (not executed in this turn; accelerated 2,000-event burst soak passed with `queue_depth=0`, `active_tasks=0`, `subscriber_failures=0`).
 
 **Dependencies:** Phases 1–2.
 

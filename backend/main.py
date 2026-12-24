@@ -190,9 +190,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 except Exception as exc:
                     logger.debug("Failed to persist telemetry event: %s", exc)
 
-                # Broadcast live telemetry update to UI WebSockets
+                # Broadcast live telemetry update to UI WebSockets with trace_id
                 await manager.broadcast_all({
                     "type": "telemetry.updated",
+                    "schema_version": "1.0",
+                    "event_id": event_id,
+                    "trace_id": event.get("trace_id"),
                     "asset_id": asset_id,
                     "payload": telem.model_dump(mode="json"),
                     "ts": now_iso,
@@ -238,6 +241,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
                     await manager.broadcast_all({
                         "type": "alarm.created",
+                        "schema_version": "1.0",
+                        "event_id": event_id,
+                        "trace_id": event.get("trace_id"),
+                        "asset_id": asset_id,
                         "payload": alarm.model_dump(mode="json"),
                         "ts": now_iso,
                     })
@@ -338,6 +345,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
                 logger.debug("Failed to record operational event: %s", r_err)
 
     await bus.subscribe("raw.telemetry", _update_factory_state)
+
+    # Register domain risk-evaluation subscriber outside the WebSocket transport layer
+    from backend.services.risk_telemetry_subscriber import handle_telemetry_risk_evaluation
+
+    async def _evaluate_telemetry_risk(event: dict) -> None:
+        await handle_telemetry_risk_evaluation(event, bus)
+
+    await bus.subscribe("raw.telemetry", _evaluate_telemetry_risk)
 
     # Wire Rime TTS to scenario voice events
     async def _speak_from_event(event: dict) -> None:
@@ -543,6 +558,8 @@ async def health_ready() -> JSONResponse:
             "status": sim_status,
             "enabled": settings.SIMULATOR_ENABLED,
         },
+        "event_bus": bus.get_metrics(),
+        "websocket": manager.get_stats(),
         "ml_models": ml_status,
     }
 
