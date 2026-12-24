@@ -1,4 +1,10 @@
 """
+DEPRECATED (Phase 2): Superseded by ``backend/simulator/`` (BackgroundSimulatorService).
+
+Kept temporarily only for legacy ``SENSOR_CONFIG`` import in
+``backend/pipeline/permit_workflow.py``. Do not start this loop alongside
+``BackgroundSimulatorService``.
+
 SensorGenerator — runs on a 5-second loop.
 Every cycle: computes realistic sensor values for all zones using a
 random walk (previous value ± small delta, bounded by realistic min/max).

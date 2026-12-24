@@ -1,4 +1,7 @@
 """
+DEPRECATED (Phase 2): Superseded by ``backend/db/db.py`` (``get_db()``) and
+``backend/api/routes_readings.py``.
+
 backend/agents/sensor_watcher.py — SensorWatcher agent for 10-second polling loop.
 """
 
@@ -6,22 +9,25 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import sqlite3
-from pathlib import Path
+import warnings
 from typing import Any
+
+from backend.db.db import get_canonical_db_path
 
 logger = logging.getLogger(__name__)
 
-DB_DIR = Path(__file__).parent.parent
-DEFAULT_DB_PATH = DB_DIR / "vigil.db"
-
 
 class SensorWatcher:
-    """Polls sensor_readings table on a 10-second loop."""
+    """DEPRECATED: Polls sensor_readings table on a 10-second loop."""
 
     def __init__(self, db_path: str | None = None) -> None:
-        self.db_path = db_path or os.environ.get("SQLITE_DB_PATH", str(DEFAULT_DB_PATH))
+        warnings.warn(
+            "SensorWatcher is deprecated; use backend.db.db.get_db() instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        self.db_path = get_canonical_db_path(db_path)
 
     async def get_latest_readings(self) -> dict[str, dict[str, Any]]:
         """Pull the most recent reading per zone per sensor type from SQLite."""

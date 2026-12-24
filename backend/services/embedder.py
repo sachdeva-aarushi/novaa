@@ -1,5 +1,18 @@
+"""DEPRECATED (Phase 2): Legacy 3072-dim Gemini embedding client.
+
+Use the canonical 384-dim ``backend.memory.embeddings.embed_text``
+(``BAAI/bge-small-en-v1.5``) instead.
+"""
+import warnings
 import os
 import httpx
+
+warnings.warn(
+    "backend.services.embedder is deprecated (3072-dim legacy); "
+    "use backend.memory.embeddings.embed_text (384-dim BAAI/bge-small-en-v1.5).",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 async def embed(text: str) -> list[float]:
     """

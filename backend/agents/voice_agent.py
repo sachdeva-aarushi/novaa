@@ -1,4 +1,11 @@
-"""backend/agents/voice_agent.py — Grounded Multi-Agent Brain & Unified Operator Question Answerer.
+"""DEPRECATED (Phase 2): Legacy voice agent module.
+
+Primary grounded voice interface is ``backend.voice.copilot.VoiceCopilot``.
+Retained temporarily to preserve existing imports (``clean_spoken_output``,
+``query_backend_agent``, ``process_voice_command``) pending Phase 7 voice
+unification.
+
+backend/agents/voice_agent.py — Grounded Multi-Agent Brain & Unified Operator Question Answerer.
 
 Implements a single, grounded architecture for proactive alerts and free-form operator questions.
 Guarantees zero reasoning leaks (no Thought:, Action:, or <think> text spoken/shown) and 100% data grounding.

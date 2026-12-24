@@ -1,7 +1,21 @@
+"""DEPRECATED (Phase 2): Legacy 3072-dim Qdrant HTTP client.
+
+Use the canonical 384-dim ``backend.memory.client.QdrantMemoryClient``
+(``get_client()``) instead. Retained temporarily only for legacy
+``backend/pipeline/`` scripts pending Phase 2/6 migration.
+"""
+import warnings
 import os
 import httpx
 import uuid
 from backend.services.embedder import embed
+
+warnings.warn(
+    "backend.services.qdrant_client is deprecated (3072-dim legacy); "
+    "use backend.memory.client.QdrantMemoryClient (384-dim).",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY", "")

@@ -559,7 +559,7 @@ async def query_copilot(req: CopilotQueryRequest) -> Dict[str, Any]:
 
     if req.prompt and req.prompt.strip():
         try:
-            from backend.services.groq_client import chat_json
+            from backend.llm.client import complete_json as chat_json
             from backend.agents.voice_agent import clean_spoken_output
 
             # Gather Qdrant RAG context if possible

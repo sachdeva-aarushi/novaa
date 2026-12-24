@@ -2,7 +2,7 @@
 
 **Baseline:** Fresh repository copy from the audited NOVA codebase (2026-12-25)
 **Strategy:** Partial architectural reconstruction around the NOVA Industrial v2 foundations
-**Current status:** Phase 1 — IN PROGRESS (6/7 acceptance criteria verified; cold import time 4.639s vs <2s target)
+**Current status:** Phase 2 — IN PROGRESS (consolidation complete & verified on Windows; full `backend/pipeline/` and `voice_agent.py` removal deferred to Phases 6–7 pending caller migration)
 **Status vocabulary:** `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`
 
 > Do not mark a task `DONE` without recording the command/test/demo evidence. The audit's 556 collected tests are not equivalent to 556 passing tests. At audit time, 51 targeted tests passed and 5 failed during fixture setup; frontend build and live external integrations were unverified.
@@ -59,24 +59,30 @@
 
 ### Tasks
 
-- [ ] Produce an import/call-site/dependency map for all candidate removals.
-- [ ] Establish `backend/config_reference_plant.py` as the canonical plant topology.
-- [ ] Identify and retire the shadowed `backend/agents/sensor_event_intelligence.py` after comparing unique logic with the package.
-- [ ] Retire `backend/services/sensor_generator.py`; keep `backend/simulator/` as the single simulator.
-- [ ] Retire `backend/agents/sensor_watcher.py` if no unique supported behaviour remains.
-- [ ] Retire `backend/pipeline/` after migrating any still-required functionality and tests.
-- [ ] Consolidate Qdrant access through `backend/memory/` and the canonical schema.
-- [ ] Consolidate Groq/Gemini/NVIDIA provider functionality into `backend/llm/client.py` before removing old clients.
-- [ ] Retire legacy `backend/agents/voice_agent.py` after verifying `VoiceCopilot` covers required user journeys.
-- [ ] Remove stale topology references and the runtime canonical-ID shim only after ingestion adapters are tested.
-- [ ] Remove unused/duplicate dependencies and runtime artifacts where safe.
+- [x] Produce an import/call-site/dependency map for all candidate removals.
+- [x] Establish `backend/config_reference_plant.py` as the canonical plant topology with single `normalize_asset_id()` ingestion adapter.
+- [x] Identify and archive the shadowed `backend/agents/sensor_event_intelligence.py` to `backend/agents/_deprecated/sensor_event_intelligence_legacy.py`.
+- [x] Retire `backend/services/sensor_generator.py` from `backend/main.py` lifespan (kept deprecated shim for `permit_workflow.py`'s `SENSOR_CONFIG` import); keep `backend/simulator/` as the single active simulator.
+- [x] Deprecate `backend/agents/sensor_watcher.py` and switch its DB path lookup to `get_canonical_db_path()`.
+- [ ] Retire `backend/pipeline/` after migrating `routes_explainability.py` and `backend/scripts/` callers (deferred; documented in dependency map).
+- [x] Consolidate active Qdrant access through `backend/memory/` (`QdrantMemoryClient`, 384-dim) and deprecate legacy 3072-dim `backend/services/qdrant_client.py` and `backend/services/embedder.py`; fixed broken `routes_explainability.py` memory stats endpoint.
+- [x] Consolidate Groq/Gemini/NVIDIA provider functionality into `backend/llm/client.py` with `complete_json()`, latency/token logging, and deprecate `backend/services/groq_client.py` and `backend/services/gemini_client.py` as delegating shims.
+- [x] Mark legacy `backend/agents/voice_agent.py` deprecated in favour of `backend/voice/copilot.py` while keeping active route imports working pending Phase 7.
+- [x] Consolidate runtime canonical-ID mapping into `backend/config_reference_plant.normalize_asset_id()`.
+- [ ] Remove unused/duplicate dependencies and runtime artifacts where safe (deferred pending full pipeline retirement).
 
 **Acceptance criteria**
 
-- [ ] Exactly one active simulator per runtime profile.
-- [ ] One canonical topology, DB abstraction, LLM gateway, and Qdrant client.
-- [ ] No shadowed modules or unreferenced competing orchestration paths remain.
-- [ ] All removed functionality has either a tested replacement or documented deprecation.
+- [x] Exactly one active simulator per runtime profile (`BackgroundSimulatorService` only in `backend/main.py`).
+- [x] One canonical topology (`backend/config_reference_plant.py` + `normalize_asset_id()`).
+- [x] One database abstraction (`backend/db/db.py` across audited runtime/API modules).
+- [x] One LLM gateway (`backend/llm/client.py`, with legacy shims delegating to it).
+- [x] One Qdrant client (`backend/memory/client.py`, legacy 3072-dim stack deprecated).
+- [x] One authoritative case lifecycle (`RuntimeOrchestrator` / `ResponseOrchestrator` preserved; verified by tests).
+- [x] One primary voice interaction path (`backend/voice/copilot.py`; legacy `voice_agent.py` marked deprecated pending Phase 7).
+- [x] No shadowed modules (`backend/agents/sensor_event_intelligence.py` archived).
+- [x] No removed functionality without a tested replacement or documented deprecation.
+- [x] Existing tests remain passing (see Phase 2 test results).
 
 **Dependencies:** Phase 1.
 
