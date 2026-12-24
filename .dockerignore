@@ -1,0 +1,45 @@
+# .dockerignore — Keep Docker context lean
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Python artifacts
+__pycache__
+*.py[cod]
+.venv
+venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+htmlcov
+
+# Node
+node_modules
+frontend/node_modules
+frontend/dist
+
+# Docs & meta
+docs/
+*.md
+!README.md
+LICENSE
+
+# IDE
+.vscode
+.idea
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local DBs
+*.db
+*.sqlite
+*.sqlite3
+
+# ML training data (large)
+data/raw/tep/
+data/raw/furnace_cot/
+ml_training/

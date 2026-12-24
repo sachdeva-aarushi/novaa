@@ -1,0 +1,16 @@
+{
+  "name": "nova",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "type-check": "npm --prefix frontend run type-check",
+    "install:frontend": "npm --prefix frontend install",
+    "install:backend": "pip install -r requirements.txt",
+    "start:backend": "uvicorn backend.main:app --host 0.0.0.0 --port 8000"
+  },
+  "description": "NOVA — Voice-Native Autonomous AI Agent System for Industrial Compound Risk Detection"
+}

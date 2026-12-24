@@ -1,0 +1,225 @@
+models:
+  process_anomaly_detector:
+    name: ProcessAnomalyDetector
+    version: v1.1.0
+    model_type: process_anomaly
+    algorithm: PCA + Isolation Forest
+    status: VALIDATED_WITH_LIMITATIONS
+    dataset: Tennessee Eastman Process (TEP) Canonical Dataset
+    dataset_hash: sha256:e375f84e32bb574c9c99234bada5498214c5e118fb568c8af83987839c87b410
+    feature_schema: tep_continuous_process_features_v1
+    target: unsupervised_anomaly_score
+    artifact_path: artifacts/models/process_anomaly_detector/v1.1.0/model.joblib
+    preprocessing_artifact: artifacts/models/process_anomaly_detector/v1.1.0/model.joblib
+    evaluation_artifact: artifacts/evaluation/process_anomaly_detector/v1.1.0/metrics.json
+    created_at: '2026-09-12T15:20:13.619469+00:00'
+    description: Statistical PCA subspace projection combined with Isolation Forest
+      for continuous process anomaly detection.
+    evaluation_metrics:
+      false_positive_rate: 0.0962
+      specificity: 0.9038
+      normal_steady_state_false_positive_rate: 0.0086
+      precision: 0.7123
+      recall: 0.4486
+      f1_score: 0.5505
+      pr_auc: 0.6758
+      roc_auc: 0.8055
+      pca_variance_explained: 0.9013
+  process_fault_classifier:
+    name: ProcessFaultClassifier
+    version: v1.1.0
+    model_type: process_fault_diagnosis
+    algorithm: XGBoost Multiclass Classifier (21 classes)
+    status: VALIDATED_WITH_LIMITATIONS
+    dataset: Tennessee Eastman Process (TEP) Canonical Dataset
+    dataset_hash: sha256:e375f84e32bb574c9c99234bada5498214c5e118fb568c8af83987839c87b410
+    feature_schema: tep_156_window_features_v1
+    target: fault_class_id_0_to_20
+    artifact_path: artifacts/models/process_fault_classifier/v1.1.0/model.joblib
+    preprocessing_artifact: artifacts/models/process_fault_classifier/v1.1.0/model.joblib
+    evaluation_artifact: artifacts/evaluation/process_fault_classifier/v1.1.0/metrics.json
+    created_at: '2026-09-12T16:02:57.551644+00:00'
+    framework: xgboost
+    framework_version: 3.2.0
+    asset_class: tennessee_eastman_process
+    description: Tennessee Eastman Process 21-class XGBoost fault diagnostic classifier
+      retrained from curated tep_canonical.csv with simulation-run-isolated splits.
+    artifact_size_bytes: 2763936
+    trained_timestamp: '2026-09-12T16:02:57.551644+00:00'
+    training_dataset:
+      name: Tennessee Eastman Process (TEP) Canonical Dataset
+      source: data/curated/tep/tep_canonical.csv
+      train_runs_per_class: 10
+      val_runs_per_class: 2
+      test_runs_per_class: 4
+      classes_count: 21
+      variables_count: 52
+      engineered_features_count: 156
+      window_size: 3
+      train_samples: 104600
+      val_samples: 20920
+      test_samples: 41840
+      random_state: 42
+    evaluation_metrics:
+      accuracy: 0.8028
+      macro_precision: 0.8324
+      macro_recall: 0.8085
+      macro_f1: 0.8164
+      weighted_f1: 0.8051
+      top_3_accuracy: 0.9163
+      top_5_accuracy: 0.9695
+      log_loss: 0.59
+      brier_score: 0.2484
+      mean_confidence: 0.7627
+      low_confidence_rate: 0.2427
+      high_confidence_errors: 339
+    class_mapping:
+      0: NORMAL
+      1: IDV(1)
+      2: IDV(2)
+      3: IDV(3)
+      4: IDV(4)
+      5: IDV(5)
+      6: IDV(6)
+      7: IDV(7)
+      8: IDV(8)
+      9: IDV(9)
+      10: IDV(10)
+      11: IDV(11)
+      12: IDV(12)
+      13: IDV(13)
+      14: IDV(14)
+      15: IDV(15)
+      16: IDV(16)
+      17: IDV(17)
+      18: IDV(18)
+      19: IDV(19)
+      20: IDV(20)
+  furnace_cot_predictor:
+    name: FurnaceCOTPredictor
+    version: v1.1.0
+    model_type: furnace_cot_prediction
+    algorithm: XGBoost Regression
+    status: VALIDATED_WITH_LIMITATIONS
+    dataset: Industrial Ethylene Cracking Furnace Canonical Dataset (30,015 sets)
+    dataset_hash: sha256:55c0a1c1653e8b034a0e0a03b1373879466d0c2001e0cbe08d03205ca4ddd5b8
+    feature_schema: ethylene_cracking_16_features_v1
+    target: coil_outlet_temperature_celsius
+    artifact_path: artifacts/models/furnace_cot_predictor/v1.1.0/model.joblib
+    preprocessing_artifact: artifacts/models/furnace_cot_predictor/v1.1.0/model.joblib
+    evaluation_artifact: artifacts/evaluation/furnace_cot_predictor/v1.1.0/metrics.json
+    created_at: '2026-09-12T16:41:05.087320+00:00'
+    framework: xgboost
+    framework_version: 3.2.0
+    asset_class: ethylene_cracking_furnace
+    description: Industrial ethylene cracking furnace Coil Outlet Temperature (COT)
+      XGBoost regression predictor retrained from curated canonical dataset.
+    artifact_sha256: 23da66bedc04b6bc798aa72c592f4f8e4a468186ff146ccfbf545e7bffe480a9
+    artifact_size_bytes: 678497
+    trained_timestamp: '2026-09-12T16:41:05.087320+00:00'
+    training_dataset:
+      name: Industrial Ethylene Cracking Furnace Canonical Dataset
+      source: data/curated/furnace_cot/furnace_cot_canonical.csv
+      split: chronological 70% train (21,010) / 15% val (4,502) / 15% test (4,503)
+      samples_count: 30015
+      features_count: 16
+      random_state: 42
+    evaluation_metrics:
+      mae_celsius: 1.6601
+      rmse_celsius: 2.0688
+      r2_score: 0.9972
+      mape_percent: 0.1929
+      smape_percent: 0.1927
+      median_absolute_error: 1.4205
+      p90_absolute_error: 3.4302
+      p95_absolute_error: 3.9991
+      p99_absolute_error: 5.1851
+      max_absolute_error: 8.2421
+      residual_mean: -0.8802
+      residual_std: 1.8722
+      residual_skewness: 0.0376
+      residual_kurtosis: -0.0583
+      target_pred_correlation: 0.9989
+    feature_names:
+    - c2h2
+    - c2h4
+    - c2h6
+    - c3h6
+    - c3h8
+    - c4h6
+    - c4h8
+    - c6h6
+    - c7h8
+    - c8h10
+    - c8h8
+    - ch4
+    - h2o
+    - h2
+    - furnace_pressure
+    - cracking_gas_temperature
+  tube_temperature_predictor:
+    name: TubeTemperaturePredictor
+    version: v1.1.0
+    model_type: tube_temperature_soft_sensor
+    algorithm: XGBoost Regression (Synthetic Surrogate)
+    status: VALIDATED_WITH_LIMITATIONS
+    dataset: Cracking Furnace Tube-Skin Soft Sensor Dataset (Physics-Informed Synthetic TMT)
+    dataset_hash: sha256:adeac6e405fef71e5de18393467109d5b3549d934925416f1494274afbafd6b6
+    feature_schema: tube_skin_temperature_17_features_v1
+    target: TMT
+    target_type: physics-informed synthetic
+    artifact_path: artifacts/models/tube_temperature_predictor/v1.1.0/model.joblib
+    preprocessing_artifact: artifacts/models/tube_temperature_predictor/v1.1.0/model.joblib
+    evaluation_artifact: artifacts/evaluation/TubeTemperaturePredictor/v1.1.0/metrics.json
+    created_at: '2026-09-12T17:21:23+00:00'
+    framework: xgboost
+    framework_version: 3.2.0
+    asset_class: ethylene_cracking_furnace
+    description: >-
+      Physics-informed synthetic TMT statistical surrogate trained on curated canonical
+      dataset. Demonstrates fourth NOVA prediction capability. Target is NOT measured
+      industrial plant TMT. NOT a coking detector. Known pressure-unit mismatch in
+      synthetic generation formula causes bimodal boundary collapse.
+    artifact_sha256: 950bfb2b80e9ba8af4ca5a9bd93b5e013c60527a7d0d5ff0561fe79e51950613
+    artifact_size_bytes: 555017
+    trained_timestamp: '2026-09-12T17:21:23+00:00'
+    training_dataset:
+      name: Cracking Furnace Tube-Skin Soft Sensor Canonical Dataset
+      source: data/curated/tube_temperature/tube_temperature_canonical.csv
+      split: chronological 70% train (21,010) / 15% val (4,502) / 15% test (4,503)
+      samples_count: 30015
+      features_count: 17
+      random_state: 42
+    evaluation_metrics:
+      mae_celsius: 0.1557
+      rmse_celsius: 0.3175
+      r2_score: 1.0
+      mape_percent: 0.017
+      smape_percent: 0.017
+      median_absolute_error: 0.0096
+      p90_absolute_error: 0.474
+      p95_absolute_error: 0.702
+      max_absolute_error: 3.0883
+      residual_mean: -0.0028
+      residual_std: 0.3175
+      target_pred_correlation: 1.0
+      physical_constraint_violations: 0
+      physical_constraint_violation_rate: 0.0
+    feature_names:
+    - C2H2
+    - C2H4
+    - C2H6
+    - C3H6
+    - C3H8
+    - C4H6
+    - C4H8
+    - C6H6
+    - C7H8
+    - C8H10
+    - C8H8
+    - CH4
+    - H2O
+    - H2
+    - Pressure
+    - Cracking gas temperature
+    - COT

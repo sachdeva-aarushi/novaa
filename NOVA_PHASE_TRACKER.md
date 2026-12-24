@@ -1,0 +1,310 @@
+# NOVA — Phase Tracker
+
+**Baseline:** Fresh repository copy from the audited NOVA codebase (2026-12-25)
+**Strategy:** Partial architectural reconstruction around the NOVA Industrial v2 foundations
+**Current status:** Phase 0 — repository and architecture baseline
+**Status vocabulary:** `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`
+
+> Do not mark a task `DONE` without recording the command/test/demo evidence. The audit's 556 collected tests are not equivalent to 556 passing tests. At audit time, 51 targeted tests passed and 5 failed during fixture setup; frontend build and live external integrations were unverified.
+
+## Phase 0 — Repository and Architecture Baseline
+
+**Objective:** Establish a clean repository identity, source baseline, and authoritative engineering documents.
+
+- [x] Copy the latest audited source archive into a new `novaa` working tree.
+- [x] Exclude the previous `.git` history from the copy.
+- [x] Exclude Python bytecode/cache and local dependency directories from the copy.
+- [x] Add `NOVA_MASTER_ARCHITECTURE.md`.
+- [x] Add `NOVA_DEVELOPMENT_RULES.md`.
+- [x] Add `NOVA_PHASE_TRACKER.md`.
+- [ ] Inspect staged files for credentials/secrets and oversized/generated artifacts.
+- [ ] Create the first local commit.
+- [ ] Connect the empty GitHub repository `novaa` and push `main`.
+
+**Exit criteria:** Fresh Git history with one initial commit, clean staged-file review, and architecture documents present.
+
+## Phase 1 — Stable Application Foundation
+
+**Objective:** Make configuration, imports, database setup, and startup deterministic on Windows and Linux.
+
+### Tasks
+
+- [ ] Fix missing `Any` import/type evaluation in `backend/config.py`.
+- [ ] Fix missing `Optional`/`Union`/`Dict`/`Any` imports in `backend/voice/pipeline.py`.
+- [ ] Import/handle `HTTPException` correctly in `backend/api/routes_voice_command.py`.
+- [ ] Fix `get_connection(":memory:")` so it bypasses filesystem path normalization.
+- [ ] Standardize DB path configuration through one settings field (`SQLITE_DB_PATH`).
+- [ ] Remove direct synchronous SQLite access from async workflow handlers or move behind the shared DB boundary.
+- [ ] Reconcile schema definitions and establish one migration source of truth.
+- [ ] Move Qdrant/network health checks out of import time and into application lifespan/readiness checks.
+- [ ] Fix provider-specific API-key validation and align deployment manifests.
+- [ ] Restrict production CORS to explicit origins.
+- [ ] Add `/health` and `/health/ready` with accurate dependency states.
+
+**Acceptance criteria**
+
+- [ ] `import backend.main` completes in under 2 seconds and performs zero network calls.
+- [ ] `get_type_hints()` succeeds for audited config and voice pipeline interfaces.
+- [ ] The five previously failing `response_orchestrator` tests pass on Windows and Linux.
+- [ ] Startup reports missing optional dependencies as degraded/unavailable without fake success.
+- [ ] No secrets are included in health responses or logs.
+
+**Dependencies:** Phase 0.
+
+## Phase 2 — Architecture Consolidation and Single Ownership
+
+**Objective:** Retire competing v1 implementations only after confirming no unique required behaviour is lost.
+
+### Tasks
+
+- [ ] Produce an import/call-site/dependency map for all candidate removals.
+- [ ] Establish `backend/config_reference_plant.py` as the canonical plant topology.
+- [ ] Identify and retire the shadowed `backend/agents/sensor_event_intelligence.py` after comparing unique logic with the package.
+- [ ] Retire `backend/services/sensor_generator.py`; keep `backend/simulator/` as the single simulator.
+- [ ] Retire `backend/agents/sensor_watcher.py` if no unique supported behaviour remains.
+- [ ] Retire `backend/pipeline/` after migrating any still-required functionality and tests.
+- [ ] Consolidate Qdrant access through `backend/memory/` and the canonical schema.
+- [ ] Consolidate Groq/Gemini/NVIDIA provider functionality into `backend/llm/client.py` before removing old clients.
+- [ ] Retire legacy `backend/agents/voice_agent.py` after verifying `VoiceCopilot` covers required user journeys.
+- [ ] Remove stale topology references and the runtime canonical-ID shim only after ingestion adapters are tested.
+- [ ] Remove unused/duplicate dependencies and runtime artifacts where safe.
+
+**Acceptance criteria**
+
+- [ ] Exactly one active simulator per runtime profile.
+- [ ] One canonical topology, DB abstraction, LLM gateway, and Qdrant client.
+- [ ] No shadowed modules or unreferenced competing orchestration paths remain.
+- [ ] All removed functionality has either a tested replacement or documented deprecation.
+
+**Dependencies:** Phase 1.
+
+## Phase 3 — Reliable Event Processing and Streaming
+
+**Objective:** Make telemetry-to-frontend updates reliable, bounded, and diagnosable.
+
+### Tasks
+
+- [ ] Define typed/versioned event envelopes with stable event IDs and `trace_id`.
+- [ ] Bound EventBus queue (initial target `maxsize=1000`) and define overflow/backpressure behaviour.
+- [ ] Track subscriber/background tasks and implement graceful shutdown.
+- [ ] Move risk evaluation and DB mutation out of `backend/api/ws_session.py` into domain subscribers/services.
+- [ ] Define one UI directive/event vocabulary and update backend/frontend contracts.
+- [ ] Fix WebSocket multi-tab handling in `backend/api/ws_audio.py`.
+- [ ] Add reconnect/resync behaviour; use REST hydration after reconnect.
+- [ ] Add telemetry event deduplication/idempotency where required.
+- [ ] Add trace propagation from ingestion through advisory, case, audit, and UI.
+- [ ] Add structured logs and metrics for queue depth, dropped events, handler failures, and latency.
+
+**Acceptance criteria**
+
+- [ ] Simulator telemetry updates PlantStateService and connected frontend clients.
+- [ ] No broadcast signature errors or silent handler failures.
+- [ ] EventBus shutdown drains/cancels tracked tasks cleanly.
+- [ ] Reconnect restores a coherent current view without relying on unbounded event replay.
+- [ ] A trace can be followed end-to-end for a representative event.
+
+**Dependencies:** Phases 1–2.
+
+## Phase 4 — Industrial Intelligence and Supervisory Workflow (MDV)
+
+**Objective:** Deliver the first reliable, demonstrable industrial supervisory workflow.
+
+### Tasks
+
+- [ ] Define canonical `OperationalContext` input contract for industrial agents.
+- [ ] Wire the four industrial advisory agents through one `AgentOrchestrator`.
+- [ ] Define model artifact loading/versioning and explicit `LOADED`, `MOCK`, or `UNAVAILABLE` status.
+- [ ] Document and validate training/bootstrap steps for missing model artifacts.
+- [ ] Connect advisories and deterministic risk outputs to `RuntimeOrchestrator`.
+- [ ] Ensure `PolicyEngine`/`SafetyGuard` validates all workflow transitions and approvals.
+- [ ] Remove `DummyNotifier` and define one notification path.
+- [ ] Unify UI directives and ensure one coherent alert/case update per event.
+- [ ] Add scenario injection for representative equipment/compound hazards.
+
+**Acceptance criteria — Minimum Demonstrable Version**
+
+- [ ] Canonical telemetry enters through the single EventBus.
+- [ ] Operational context is built for the correct asset and timestamp.
+- [ ] Deterministic and advisory risk evaluation produces an evidence-backed advisory.
+- [ ] A `RuntimeCase` is created/updated through the state machine.
+- [ ] Human approval/rejection is explicit, authorized, persisted, and audited.
+- [ ] SafetyGuard prevents unauthorized or prohibited actions.
+- [ ] Frontend displays the same canonical asset, risk, case, and directive as backend state.
+- [ ] Core unit and integration tests pass on Windows and Linux.
+
+**Dependencies:** Phases 1–3.
+
+## Phase 5 — Frontend Stabilization and Integration
+
+**Objective:** Make the React application type-safe, navigable, and fully connected to real backend contracts.
+
+### Tasks
+
+- [ ] Install dependencies in an authorized environment and run the existing type-check/build.
+- [ ] Fix all TypeScript errors and route/import failures.
+- [ ] Use shared API base URL helper in all HTTP and voice services.
+- [ ] Split `useRealtimeStore` into focused domain stores/slices.
+- [ ] Consolidate or explicitly separate case/theme/twin stores with clear ownership.
+- [ ] Move global overlays into the connected application layout.
+- [ ] Implement or remove `/demo` and `/case/:id/*` placeholder routes.
+- [ ] Add route-level and 3D Canvas error boundaries.
+- [ ] Ensure every visible control maps to a real endpoint/event or is visibly unavailable.
+- [ ] Add browser smoke tests for primary operator workflows.
+
+**Acceptance criteria**
+
+- [ ] `npm run type-check` passes with zero errors.
+- [ ] `npm run build` passes.
+- [ ] Primary routes and controls work against the backend.
+- [ ] Production frontend/backend cross-origin URLs work.
+- [ ] Plant twin, case, alerts, and copilot remain consistent after reconnect.
+
+**Dependencies:** Phase 4 (frontend work may proceed in parallel only against stable API/event contracts from Phase 3).
+
+## Phase 6 — Unified RAG and Persistent Memory
+
+**Objective:** Establish grounded engineering and historical retrieval with clear memory tiers.
+
+### Tasks
+
+- [ ] Confirm and document embedding model/version and 384-dimensional vector schema.
+- [ ] Define canonical Qdrant collection schema and migration/re-index strategy.
+- [ ] Create collections for engineering knowledge, historical incidents, near misses, lessons learned, and risk patterns.
+- [ ] Implement idempotent ingestion CLI with source/version metadata.
+- [ ] Populate lessons/risk memory only with verified, source-attributed data.
+- [ ] Connect `backend/knowledge/` retrieval to canonical Qdrant client.
+- [ ] Add metadata filtering by asset, area, severity, date, and document type.
+- [ ] Integrate retrieval evidence into OperationalContext/VoiceCopilot contracts.
+- [ ] Add retrieval evaluation set and citation/provenance checks.
+- [ ] Implement graceful degraded behaviour when Qdrant is offline or empty.
+
+**Acceptance criteria**
+
+- [ ] Repeated ingestion is idempotent.
+- [ ] Retrieval returns relevant, source-attributed chunks with correct metadata filters.
+- [ ] Responses distinguish evidence, live facts, inference, and unknowns.
+- [ ] Qdrant failure does not break dashboard or deterministic risk evaluation.
+
+**Dependencies:** Phases 1–4; Phase 5 contracts for UI evidence presentation.
+
+## Phase 7 — Unified Voice-to-Voice Interaction
+
+**Objective:** Deliver grounded, low-latency voice with reliable cancellation and session isolation.
+
+### Tasks
+
+- [ ] Standardize STT/TTS provider protocols and input types (`bytes | Path`).
+- [ ] Implement dynamic provider selection from validated configuration.
+- [ ] Route all voice turns through one grounded VoiceCopilot and the supervisory/context services.
+- [ ] Align HTTP and WebSocket voice message contracts.
+- [ ] Implement streaming TTS and per-session barge-in/cancellation.
+- [ ] Add multi-tab handling and bounded session/transcript/latency caches.
+- [ ] Add provider timeout, degraded-state, and retry policies.
+- [ ] Add latency instrumentation (including time-to-first-audio) and real-device tests.
+
+**Acceptance criteria**
+
+- [ ] Operator can speak and receive a response grounded in canonical live plant context.
+- [ ] Mid-utterance interruption cancels only the correct session.
+- [ ] No stale topology or unsupported operational claims appear in voice responses.
+- [ ] Voice provider failure does not take down non-voice capabilities.
+
+**Dependencies:** Phases 1, 3, 4, and 6.
+
+## Phase 8 — Autonomous Supervisory Workflows
+
+**Objective:** Add proactive monitoring without duplicate alerts or independent uncoordinated workflows.
+
+### Tasks
+
+- [ ] Route autonomous observations through the canonical EventBus and RuntimeOrchestrator.
+- [ ] Implement compound-hazard correlation across telemetry, alarms, and permits.
+- [ ] Add alert deduplication, severity escalation, fatigue throttling, and cooldown policies.
+- [ ] Define operator notification preferences and escalation rules.
+- [ ] Require explicit human approval for consequential actions.
+- [ ] Add post-incident debrief workflow and operator-approved memory write-back.
+
+**Acceptance criteria**
+
+- [ ] Compound hazards are detected with evidence and traceability.
+- [ ] Duplicate alerts are suppressed without hiding meaningful escalation.
+- [ ] Autonomous workflows cannot bypass PolicyEngine or human approval.
+- [ ] Verified debriefs can be approved and written to persistent supervisory memory.
+
+**Dependencies:** Phases 3, 4, and 6; Phase 7 for voice notifications.
+
+## Phase 9 — Advanced Intelligence and Counterfactual Simulation
+
+**Objective:** Enable safe what-if analysis and historical incident replay.
+
+### Tasks
+
+- [ ] Define sandboxed simulation state and explicit separation from live state.
+- [ ] Implement setpoint/permit scenario inputs with validation and bounds.
+- [ ] Add historical incident replay using stored episodes and telemetry.
+- [ ] Add cross-asset temporal/correlation analysis with evidence.
+- [ ] Compare baseline and counterfactual outcomes and explain assumptions/uncertainty.
+
+**Acceptance criteria**
+
+- [ ] Operators can run scenarios without mutating live plant state.
+- [ ] Every simulated result is labelled as simulated and includes assumptions.
+- [ ] Replay is reproducible from stored event/episode inputs.
+
+**Dependencies:** Phases 4 and 6.
+
+## Phase 10 — Integration, Security, and Release Readiness
+
+**Objective:** Verify the complete system and deployment profiles.
+
+### Tasks
+
+- [ ] Run the complete unit and integration suite in CI on supported OS targets.
+- [ ] Add Playwright smoke tests for core operator journeys.
+- [ ] Verify Docker Compose startup and `/health/ready`.
+- [ ] Verify production database, CORS, secret injection, and provider configuration.
+- [ ] Run dependency and secret scans; review tracked data and large files.
+- [ ] Test degraded modes for DB, Qdrant, LLM, voice, and missing ML artifacts.
+- [ ] Verify backup/restore and migration procedure.
+- [ ] Update deployment/runbook and operator-facing documentation.
+
+**Acceptance criteria**
+
+- [ ] Full CI suite passes; failures and skips are explicitly explained.
+- [ ] `docker compose up --build` starts the documented local profile cleanly.
+- [ ] Readiness is green only when required dependencies are healthy.
+- [ ] Security review finds no committed secrets or unsafe CORS/auth defaults.
+- [ ] Critical operator journey passes end-to-end.
+
+**Dependencies:** All preceding phases.
+
+## Audit Baseline — Known Issues to Carry Forward
+
+The following are audit findings, not assumptions that they remain unfixed. Reproduce each before changing code and update status when verified:
+
+- `SensorGenerator` calls `ConnectionManager.broadcast()` with the wrong arity; error is swallowed.
+- `get_connection(":memory:")` fails on Windows and causes five response-orchestrator fixture errors.
+- `routes_voice_command.py` references `HTTPException` without importing it.
+- `backend/voice/pipeline.py` has missing typing imports and hardcoded TTS dispatch.
+- `backend/config.py` has missing `Any` import and overly broad inline-comment stripping.
+- Qdrant health check performs blocking network retries during module import.
+- Qdrant stacks conflict (384 vs 3072 dimensions and different prefixes).
+- ResponseOrchestrator uses inconsistent DB path and synchronous SQLite in async flow.
+- Hosted-provider key validation conflicts with `render.yaml` provider-specific key settings.
+- Four ML model artifacts were missing from the audited workspace.
+- Voice service uses a relative TTS URL that can fail in cross-origin production.
+- WebSocket transport contains domain reasoning/DB work and drops client messages.
+- EventBus is unbounded and background tasks are not tracked.
+- Two simulators/supervisory loops can produce duplicate or inconsistent updates.
+- Frontend build/type-check was not verified because dependencies were not installed in the audit environment.
+
+## Decision Log
+
+| Date | Decision | Rationale | Status |
+|---|---|---|---|
+| 2026-12-25 | Partially reconstruct; do not full-rewrite | Preserve strong v2 runtime, policy, domain models, industrial agents, knowledge contracts, plant twin, datasets, and tests | Accepted |
+| 2026-12-25 | Use one canonical asset-based plant topology | Eliminate legacy-v1 and v2 topology mismatch | Accepted |
+| 2026-12-25 | Use one bounded EventBus and one simulator | Eliminate duplicate streams and silent broadcast failures | Accepted |
+| 2026-12-25 | RuntimeOrchestrator owns case/workflow lifecycle | Keep advisory intelligence separate from human approval and safety | Accepted |
+| 2026-12-25 | Qdrant target is 384-dim BGE-small through one client | Remove incompatible 3072-dim legacy stack; migration/retrieval quality still requires validation | Accepted as target |
+| 2026-12-25 | Modular FastAPI monolith, not microservices | Minimize operational complexity while enforcing internal boundaries | Accepted |

@@ -1,0 +1,40 @@
+# ==========================================
+# NOVA — Backend Dependencies (Canonical)
+# ==========================================
+
+# Web Framework & Async Server
+fastapi>=0.111.0
+uvicorn[standard]>=0.20.0
+websockets>=11.0
+aiosqlite>=0.19.0
+python-multipart
+
+# Data Validation & Configuration
+pydantic>=2.0.0
+pydantic-settings>=2.0.0
+python-dotenv>=1.0.0
+PyYAML>=6.0
+
+# Vector Database (Qdrant)
+qdrant-client>=1.7.0
+
+# AI / ML / Embeddings / Reranking
+torch>=2.0.0
+transformers>=4.30.0
+sentence-transformers>=2.2.2
+faster-whisper>=0.10.0
+numpy>=1.24.0
+scikit-learn>=1.3.0
+joblib>=1.3.0
+xgboost>=2.0.0
+pandas>=2.0.0
+openpyxl>=3.1.0
+
+# HTTP & API Clients
+httpx>=0.24.0
+requests>=2.28.0
+
+# Testing & Mocks
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
+respx>=0.20.0
