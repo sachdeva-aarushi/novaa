@@ -1,1 +1,0 @@
-# qdrant.collections package

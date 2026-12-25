@@ -383,7 +383,6 @@ _PROVIDERS = {
     "ollama": _complete_ollama,
     "openai": _complete_openai,
     "anthropic": _complete_anthropic,
-    "google": _complete_google,
     "groq": _complete_groq,
     "nvidia": _complete_nvidia,
 }
@@ -428,11 +427,15 @@ async def complete(
             auth error, etc.
     """
     selected_provider = provider or settings.LLM_PROVIDER
+    if selected_provider == "google":
+        raise LLMClientError(
+            "Google Gemini provider has been disabled. Use 'groq' (primary) or 'nvidia' (secondary)."
+        )
     handler = _PROVIDERS.get(selected_provider)
     if handler is None:
         raise LLMClientError(f"Unknown LLM_PROVIDER: {selected_provider!r}")
 
-    if selected_provider in ("google", "groq", "nvidia"):
+    if selected_provider in ("groq", "nvidia"):
         return await handler(system_prompt, user_prompt, response_format, timeout_seconds, model_override=model)
     return await handler(system_prompt, user_prompt, response_format, timeout_seconds)
 

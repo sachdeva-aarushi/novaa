@@ -1,6 +1,7 @@
-"""DEPRECATED (Phase 2): Compatibility shim delegating to ``backend.llm.client``.
+"""DEPRECATED: Google Gemini has been disabled.
 
-All callers should use ``backend.llm.client.complete_json(provider='google')``.
+This compatibility shim delegates to ``backend.llm.client`` using ``groq`` (primary).
+All callers should migrate directly to ``backend.llm.client.complete_json(provider='groq')``.
 """
 from __future__ import annotations
 
@@ -14,9 +15,9 @@ logger = logging.getLogger("nova.gemini")
 
 
 async def classify(system_prompt: str, reading: dict) -> tuple[dict, str]:
-    """DEPRECATED: Delegates to ``backend.llm.client.complete(provider='google')``."""
+    """DEPRECATED: Delegates to ``backend.llm.client.complete(provider='groq')``."""
     warnings.warn(
-        "backend.services.gemini_client.classify is deprecated; use backend.llm.client.complete_json().",
+        "backend.services.gemini_client.classify is deprecated (Gemini removed); use backend.llm.client.complete_json(provider='groq').",
         DeprecationWarning,
         stacklevel=2,
     )
@@ -26,10 +27,10 @@ async def classify(system_prompt: str, reading: dict) -> tuple[dict, str]:
             user_prompt=json.dumps(reading, indent=2),
             response_format="json",
             timeout_seconds=15.0,
-            provider="google",
+            provider="groq",
         )
     except LLMClientError as exc:
-        logger.warning("Gemini classify failed via unified gateway: %s", exc)
+        logger.warning("classify failed via unified gateway (groq): %s", exc)
         return {"flagged": False, "reason": str(exc), "confidence": 0.0}, ""
 
     try:

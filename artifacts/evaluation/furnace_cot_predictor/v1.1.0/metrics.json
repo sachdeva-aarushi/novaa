@@ -1,0 +1,15 @@
+{
+  "model": "furnace_cot_predictor",
+  "version": "v1.1.0",
+  "dataset": "data\\raw\\furnace_cot\\ethylene_furnace_30015_samples.xlsx",
+  "dataset_sha256": "sha256:55c0a1c1653e8b034a0e0a03b1373879466d0c2001e0cbe08d03205ca4ddd5b8",
+  "samples_total": 30015,
+  "train_samples": 21010,
+  "val_samples": 4502,
+  "test_samples": 4503,
+  "mae_celsius": 1.7161,
+  "rmse_celsius": 2.1371,
+  "r2_score": 0.997,
+  "artifact_path": "artifacts\\models\\furnace_cot_predictor\\v1.1.0\\model.joblib",
+  "artifact_sha256": "d16feebc1ef40b642857c56a926476ada73579ea800c5d4efc4206a1670c80a4"
+}

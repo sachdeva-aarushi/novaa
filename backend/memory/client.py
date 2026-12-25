@@ -22,7 +22,13 @@ from qdrant_client.http.exceptions import UnexpectedResponse
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
 from backend.config import settings
-from qdrant.collections.schema import ALL_COLLECTION_NAMES, COLLECTION_CONFIGS
+from backend.memory.schema import ALL_CANONICAL_COLLECTIONS
+
+ALL_COLLECTION_NAMES = list(ALL_CANONICAL_COLLECTIONS)
+COLLECTION_CONFIGS = {
+    name: {"vector_size": 384, "distance": "Cosine"}
+    for name in ALL_CANONICAL_COLLECTIONS
+}
 
 logger = logging.getLogger(__name__)
 

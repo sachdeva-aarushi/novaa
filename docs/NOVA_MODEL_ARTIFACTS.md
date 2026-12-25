@@ -4,16 +4,25 @@
 **Runtime contracts:** `backend/ml/runtime/contracts.py`  
 **Agent status enum:** `ModelStatus` in `backend/agents/industrial/base.py` (`LOADED`, `MOCK`, `UNAVAILABLE`)
 
-> **Honesty invariant:** None of the four `.joblib` model artifacts are present in this repository workspace. They are **not** fabricated. Runtime health checks (`/health/ready`), `MLAssessmentSummary`, and `AgentAdvisory.model_status` report missing artifacts explicitly as `UNAVAILABLE` (or `MOCK` only when an explicit mock provider is configured).
+> **Honesty invariant:** All four `.joblib` model artifacts are now present and verified to load and execute inference. Three are trained on real raw datasets in `data/raw/`. **`tube_temperature_predictor` is explicitly labelled `SYNTHETIC_DATA_TRAINED` (NOT industrially validated, NOT measured plant TMT).**
 
-## Registered Models (from `registry.yaml`)
+## Registered Models (from `registry.yaml` & Restored Artifacts)
 
-| Registry Key | Class / Version | Algorithm | Target & Dataset | Feature Schema | Expected Artifact Path | Current Workspace Status |
-|---|---|---|---|---|---|---|
-| `process_anomaly_detector` | `ProcessAnomalyDetector` `v1.1.0` | PCA + Isolation Forest | Unsupervised anomaly score (TEP Canonical Dataset) | `tep_continuous_process_features_v1` | `artifacts/models/process_anomaly_detector/v1.1.0/model.joblib` | `UNAVAILABLE` |
-| `process_fault_classifier` | `ProcessFaultClassifier` `v1.1.0` | XGBoost Multiclass (21 classes) | `fault_class_id_0_to_20` (TEP Canonical Dataset, `data/curated/tep/tep_canonical.csv`) | `tep_156_window_features_v1` (52 vars, window=3) | `artifacts/models/process_fault_classifier/v1.1.0/model.joblib` | `UNAVAILABLE` |
-| `furnace_cot_predictor` | `FurnaceCOTPredictor` `v1.1.0` | XGBoost Regression | `coil_outlet_temperature_celsius` (`data/curated/furnace_cot/furnace_cot_canonical.csv`) | `ethylene_cracking_16_features_v1` | `artifacts/models/furnace_cot_predictor/v1.1.0/model.joblib` | `UNAVAILABLE` |
-| `tube_temperature_predictor` | `TubeTemperaturePredictor` `v1.1.0` | XGBoost Regression (Synthetic Surrogate) | `TMT` physics-informed synthetic (`data/curated/tube_temperature/tube_temperature_canonical.csv`) | `tube_skin_temperature_17_features_v1` | `artifacts/models/tube_temperature_predictor/v1.1.0/model.joblib` | `UNAVAILABLE` |
+| Registry Key | Class / Version | Algorithm | Target & Dataset | Feature Schema | Artifact Path | Current Workspace Status | Measured Evaluation Metrics |
+|---|---|---|---|---|---|---|---|
+| `process_anomaly_detector` | `ProcessAnomalyDetector` `v1.1.0` | PCA + Isolation Forest | Unsupervised anomaly score (`data/raw/tep/d00..d20 + d00_te..d20_te`) | `tep_continuous_process_features_v1` (52 vars) | `artifacts/models/process_anomaly_detector/v1.1.0/model.joblib` | `TRAINED_ARTIFACT_PRESENT` | ROC-AUC `0.8362`, PR-AUC `0.9539`, F1 `0.6707`, Precision `0.9752`, Recall `0.5111`, PCA var `0.9023` |
+| `process_fault_classifier` | `ProcessFaultClassifier` `v1.1.0` | XGBoost Multiclass (21 classes) | `fault_number` (`data/raw/tep/d00..d20 + d00_te..d20_te`, 1 run/class raw set) | `tep_156_window_features_v1` (52 vars, window=3) | `artifacts/models/process_fault_classifier/v1.1.0/model.joblib` | `TRAINED_ARTIFACT_PRESENT` | Accuracy `0.6415`, Macro F1 `0.7016`, Weighted F1 `0.6561` |
+| `furnace_cot_predictor` | `FurnaceCOTPredictor` `v1.1.0` | XGBoost Regression | `COT` (`data/raw/furnace_cot/ethylene_furnace_30015_samples.xlsx`, SHA-256 matched) | `ethylene_cracking_16_features_v1` | `artifacts/models/furnace_cot_predictor/v1.1.0/model.joblib` | `TRAINED_ARTIFACT_PRESENT` | MAE `1.7161 °C`, RMSE `2.1371 °C`, R² `0.9970` |
+| `tube_temperature_predictor` | `TubeTemperaturePredictor` `v1.1.0` | XGBoost Regression | `tube_metal_temperature_c` (`data/raw/tube_temperature/nova_synthetic_tmt_training.csv`, 10,000 rows, `SYNTHETIC_PHYSICS_INSPIRED_NOT_MEASURED`) | 10 process/coking features | `artifacts/models/tube_temperature_predictor/v1.1.0/model.joblib` | **`SYNTHETIC_DATA_TRAINED`** (NOT industrially validated) | MAE `5.3403 °C`, RMSE `6.5211 °C`, R² `0.4865`, P95 abs err `12.6007 °C`, `TMT <= COT` violations `0/1500` |
+
+## Reproducible Training Commands
+
+```powershell
+python backend/scripts/train_ml_from_raw.py
+python backend/scripts/train_tube_temp_from_synthetic.py
+```
+
+Evaluation metrics JSON files are written to `artifacts/evaluation/<model>/v1.1.0/metrics.json`.
 
 ## Lifecycle Pipeline
 

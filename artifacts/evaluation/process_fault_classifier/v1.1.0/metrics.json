@@ -1,0 +1,13 @@
+{
+  "model": "process_fault_classifier",
+  "version": "v1.1.0",
+  "dataset": "data/raw/tep/d00..d20 + d00_te..d20_te (1 run/class raw set)",
+  "dataset_sha256": "sha256:2f43bcc1d02fa664cd68f6f4760cbda27c825251b03a2737aa9135387823bc27",
+  "train_samples": 10100,
+  "test_samples": 20160,
+  "accuracy": 0.6415,
+  "macro_f1": 0.7016,
+  "weighted_f1": 0.6561,
+  "artifact_path": "artifacts\\models\\process_fault_classifier\\v1.1.0\\model.joblib",
+  "artifact_sha256": "95746e06a989572963ff183d5e661188be77f53641154f8a74a877d824be07cf"
+}

@@ -1,0 +1,16 @@
+{
+  "model": "process_anomaly_detector",
+  "version": "v1.1.0",
+  "dataset": "data/raw/tep/d00..d20 + d00_te..d20_te",
+  "dataset_sha256": "sha256:2f43bcc1d02fa664cd68f6f4760cbda27c825251b03a2737aa9135387823bc27",
+  "train_normal_samples": 500,
+  "test_samples": 20160,
+  "roc_auc": 0.8362,
+  "pr_auc": 0.9539,
+  "precision": 0.9752,
+  "recall": 0.5111,
+  "f1_score": 0.6707,
+  "pca_variance_explained": 0.9023,
+  "artifact_path": "artifacts\\models\\process_anomaly_detector\\v1.1.0\\model.joblib",
+  "artifact_sha256": "8f5b4162e6ea9e474a1ecc5d087b508a70b9939895e3ad320c27a40cc9c6a9db"
+}

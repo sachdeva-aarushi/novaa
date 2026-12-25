@@ -1,0 +1,26 @@
+{
+  "model": "tube_temperature_predictor",
+  "version": "v1.1.0",
+  "validation_label": "SYNTHETIC_DATA_TRAINED",
+  "industrially_validated": false,
+  "data_origin": [
+    "SYNTHETIC_PHYSICS_INSPIRED_NOT_MEASURED"
+  ],
+  "dataset": "data\\raw\\tube_temperature\\nova_synthetic_tmt_training.csv",
+  "dataset_sha256": "sha256:44ca2f7c0e4c664cfe2eecdcf392adb0f0dc716ada60a36a0f1dd7e98364ab39",
+  "samples_total": 10000,
+  "train_samples": 7000,
+  "val_samples": 1500,
+  "test_samples": 1500,
+  "mae_celsius": 5.3403,
+  "rmse_celsius": 6.5211,
+  "r2_score": 0.4865,
+  "p95_abs_error_celsius": 12.6007,
+  "physical_constraint_violations_tmt_le_cot": 0,
+  "tmt_range_c": [
+    927.33,
+    1007.12
+  ],
+  "artifact_path": "artifacts\\models\\tube_temperature_predictor\\v1.1.0\\model.joblib",
+  "artifact_sha256": "5779fcf2c80131e6cd320055ae986dd362a7cf16fef3b531b4ba4f0e7a2edafc"
+}
