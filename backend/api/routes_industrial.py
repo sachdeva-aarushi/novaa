@@ -508,10 +508,69 @@ class CopilotQueryRequest(BaseModel):
     asset_id: str = "F-201A"
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# Operational Scope Guardrail (rejects small-talk & off-topic prompts fast)
+# ──────────────────────────────────────────────────────────────────────────────
+
+_INDUSTRIAL_KEYWORDS = (
+    "plant", "unit", "bay", "asset", "equipment", "telemetry", "sensor", "reading",
+    "alarm", "alert", "risk", "hazard", "anomaly", "fault", "trip", "shutdown",
+    "furnace", "f-201", "f201", "cot", "tube", "tmt", "coke", "burner", "radiant",
+    "exchanger", "e-201", "e201", "tle", "quench", "compressor", "k-201", "k201",
+    "c-14", "c-101", "vessel", "v-201", "v201", "pump", "p-201", "p201", "tank",
+    "t-201", "t201", "valve", "flare", "fuel", "gas", "lel", "h2s", "ppm",
+    "temp", "temperature", "pressure", "flow", "level", "vibration", "bearing",
+    "permit", "ptw", "hot work", "simops", "loto", "isolation", "maintenance",
+    "sop", "procedure", "oisd", "dgms", "safety", "interlock", "case", "incident",
+    "near miss", "debrief", "lesson", "episode", "mitigation", "action", "status",
+    "health", "diagnos", "correlat", "predict", "trend", "replay", "counterfactual",
+    "audit", "approve", "reject", "shift", "handover", "throughput", "pressure",
+)
+
+_SMALL_TALK_EXACT = {
+    "hi", "hii", "hiii", "hello", "hey", "heya", "yo", "sup", "hola",
+    "good morning", "good afternoon", "good evening", "good night",
+    "thanks", "thank you", "thx", "ok", "okay", "bye", "goodbye",
+    "how are you", "what's up", "whats up", "test", "testing", "ping",
+}
+
+_SCOPE_REFUSAL_TEXT = (
+    "I only answer questions about NOVA plant operations, live telemetry, equipment health, "
+    "alarms, permits, risk assessments, safety procedures, and incident history."
+)
+
+
+def _is_in_operational_scope(prompt: str) -> bool:
+    p = (prompt or "").strip().lower().strip("?!.,;:")
+    if not p:
+        return False
+    if p in _SMALL_TALK_EXACT:
+        return False
+    return any(kw in p for kw in _INDUSTRIAL_KEYWORDS)
+
+
 @router.post("/copilot/query")
 @router.post("/api/copilot/query")
 async def query_copilot(req: CopilotQueryRequest) -> Dict[str, Any]:
     """Execute grounded industrial copilot inquiry backed by EvidencePackage."""
+    prompt_clean = (req.prompt or "").strip()
+    if not prompt_clean:
+        raise HTTPException(status_code=400, detail="Prompt cannot be empty.")
+
+    # Strict guardrail: block greetings, small-talk, and off-topic queries before RAG/LLM
+    if not _is_in_operational_scope(prompt_clean):
+        return {
+            "response": _SCOPE_REFUSAL_TEXT,
+            "spoken_text": _SCOPE_REFUSAL_TEXT,
+            "evidence_package": None,
+            "recommended_actions": [],
+            "recommendation": None,
+            "llm_provider": "scope_guardrail",
+            "rag_hits": 0,
+            "out_of_scope": True,
+            "advisory_only": True,
+        }
+
     state = plant_state_service.get_current_state()
     ml_results = ml_pipeline.run_pipeline(input_data=state, asset_id=req.asset_id)
     risk_assessment = industrial_risk_engine.evaluate_plant_state(state, ml_results, target_asset_id=req.asset_id)
@@ -549,106 +608,151 @@ async def query_copilot(req: CopilotQueryRequest) -> Dict[str, Any]:
     if not asset_alarms:
         asset_alarms = [a.model_dump() for a in state.active_alarms[:3]]
 
-    # 1. Dynamic Groq LLM Reasoning Call
+    # 1. Dynamic LLM Reasoning Call (Groq primary, NVIDIA secondary) grounded in Supabase pgvector RAG
     explanation = ""
     spoken_text = ""
     groq_actions = list(risk_assessment.recommended_actions)
     primary_action = groq_actions[0] if groq_actions else f"Verify process parameters for {req.asset_id}"
     rationale = f"Evaluated under {risk_assessment.risk_tier.value} risk conditions."
-    confidence = 94.0
+    confidence = 0.0
+    llm_provider_used: Optional[str] = None
+    rag_hits_count = 0
 
     if req.prompt and req.prompt.strip():
+        from backend.llm.client import complete_json as chat_json
+        from backend.agents.voice_agent import clean_spoken_output
+
+        # Gather Supabase pgvector RAG context (engineering knowledge + historical incidents)
+        rag_sections: List[str] = []
         try:
-            from backend.llm.client import complete_json as chat_json
-            from backend.agents.voice_agent import clean_spoken_output
+            from backend.memory.supabase_vector_store import retrieve_evidence
+            from backend.memory.schema import MemoryCollection, RetrievalFilter
 
-            # Gather Qdrant RAG context if possible
-            rag_context = ""
-            try:
-                from backend.memory.client import QdrantMemoryClient
-                from backend.memory.embeddings import embed_text
-                mem_client = QdrantMemoryClient()
-                qc = getattr(mem_client, "qclient", getattr(mem_client, "client", None))
-                if qc:
-                    col_name = mem_client._resolve_collection_name("incidents_historical")
-                    hits = qc.search(collection_name=col_name, query_vector=embed_text(req.prompt), limit=3)
-                    if hits:
-                        rag_context = "\n".join(
-                            f"- Historical Incident {h.id}: {h.payload.get('title', '')} — {h.payload.get('description', '')}"
-                            for h in hits if h.payload
+            for col in (MemoryCollection.INCIDENTS_HISTORICAL, MemoryCollection.ENGINEERING_KNOWLEDGE):
+                ret = await retrieve_evidence(
+                    req.prompt,
+                    RetrievalFilter(collection=col, limit=3),
+                )
+                if ret.status == "ok" and ret.results:
+                    rag_hits_count += len(ret.results)
+                    for hit in ret.results:
+                        label = hit.title or hit.source or hit.doc_id
+                        rag_sections.append(
+                            f"- [{col.value}] {label} (score={hit.score:.2f}): {hit.content[:400]}"
                         )
-            except Exception as rag_err:
-                logger.debug("Qdrant retrieval in copilot query: %s", rag_err)
+        except Exception as rag_err:
+            logger.warning("Supabase pgvector retrieval in copilot query failed: %s", rag_err)
 
-            system_prompt = (
-                "You are NOVA, an autonomous AI Industrial Safety & Operational Intelligence Copilot for a petrochemical plant. "
-                "You reason directly over live SCADA telemetry, engineering physics, active alarms, and historical incident memory. "
-                "CRITICAL OPERATING RULES:\n"
-                "1. Answer the operator's prompt accurately based ONLY on the plant state, telemetry, and alarms provided below.\n"
-                "2. NEVER use markdown symbols (*, _, #, `) or bullet points in the 'spoken_text' field.\n"
-                "3. In the 'response' field, provide a clear, professional engineering analysis with specific telemetry values.\n"
-                "4. Recommend 1 or 2 specific, actionable mitigation steps in 'recommended_actions'.\n"
-                "5. Return EXACT JSON with keys:\n"
-                "   'response' (string: detailed technical explanation),\n"
-                "   'spoken_text' (string: natural 2-3 sentence conversational response),\n"
-                "   'primary_action' (string: the single most urgent mitigation action),\n"
-                "   'rationale' (string: reason for the action),\n"
-                "   'recommended_actions' (list of strings),\n"
-                "   'confidence_percent' (number between 85 and 98)"
+        rag_context = "\n".join(rag_sections)
+
+        system_prompt = (
+            "You are NOVA, a strict, read-only industrial supervisory copilot for a petrochemical plant. "
+            "STRICT GUARDRAILS:\n"
+            "1. ONLY answer questions directly related to plant operations, telemetry, equipment health, alarms, permits, risk assessments, safety procedures, or historical incidents.\n"
+            "2. If the user asks about anything unrelated (trivia, coding, weather, jokes, personal chat, general knowledge, recipes, stories, etc.), REFUSE strictly by setting 'response' and 'spoken_text' to: "
+            f"\"{_SCOPE_REFUSAL_TEXT}\", 'recommended_actions': [], 'primary_action': '', 'confidence_percent': 0.\n"
+            "3. Base every operational claim ONLY on the live telemetry, alarms, ML diagnostics, and retrieved records provided below. NEVER fabricate readings or incidents.\n"
+            "4. NEVER include unnecessary filler, greetings, markdown symbols, or speculative off-topic commentary.\n"
+            "5. If an ML model is marked SYNTHETIC_DATA_TRAINED or unavailable, state that concisely.\n"
+            "6. NEVER use markdown symbols (*, _, #, `) or bullet points in 'spoken_text'.\n"
+            "7. Return EXACT JSON with keys:\n"
+            "   'response' (string: concise, direct technical answer or strict refusal),\n"
+            "   'spoken_text' (string: natural 1-2 sentence spoken version),\n"
+            "   'primary_action' (string: single most urgent advisory action, or empty string if refused),\n"
+            "   'rationale' (string: brief reason for the action),\n"
+            "   'recommended_actions' (list of 1-2 strings, or empty list if refused),\n"
+            "   'confidence_percent' (number 0-100)"
+        )
+
+        # Compact live summary (keeps prompt small and fast for Groq/NVIDIA)
+        compact_telem = {
+            k: v for k, v in list(asset_telem.items())[:12]
+        }
+        compact_ml = {
+            k: {
+                "status": getattr(v, "status", None),
+                "prediction": getattr(v, "prediction", None),
+                "confidence": getattr(v, "confidence", None),
+                "summary": str(getattr(v, "summary", ""))[:160],
+            }
+            for k, v in ml_results.items()
+        }
+        all_alarms_payload = [
+            {
+                "id": a.alarm_id,
+                "asset": a.asset_id,
+                "severity": a.severity.value if hasattr(a.severity, "value") else str(a.severity),
+                "param": a.parameter,
+                "value": a.value,
+                "threshold": a.threshold,
+            }
+            for a in state.active_alarms[:8]
+        ]
+        user_prompt = (
+            f"Operator Inquiry: {prompt_clean}\n"
+            f"Target Asset: {req.asset_id}\n"
+            f"Operating Mode: {state.operating_mode.value}\n"
+            f"Evaluated Risk Score: {risk_assessment.risk_score:.2f} ({risk_assessment.risk_tier.value})\n"
+            f"Risk Factors: {json.dumps(risk_assessment.factors[:5] if isinstance(risk_assessment.factors, list) else risk_assessment.factors, default=str)}\n"
+            f"Live Telemetry (sample): {json.dumps(compact_telem, default=str)}\n"
+            f"Active Alarms ({len(state.active_alarms)} total): {json.dumps(all_alarms_payload, default=str)}\n"
+            f"Active Permits: {len(state.active_permits)}\n"
+            f"ML Diagnostics: {json.dumps(compact_ml, default=str)}\n"
+            f"Retrieved Knowledge & Incidents:\n{rag_context if rag_context else 'None'}\n"
+        )
+
+        last_err: Optional[Exception] = None
+        for prov in ("groq", "nvidia"):
+            try:
+                llm_res = await chat_json(
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    timeout_seconds=12.0,
+                    provider=prov,
+                )
+                if isinstance(llm_res, dict) and llm_res.get("response"):
+                    llm_provider_used = prov
+                    explanation = str(llm_res.get("response", "")).strip()
+                    raw_spoken = llm_res.get("spoken_text") or explanation
+                    spoken_text = clean_spoken_output(str(raw_spoken))
+                    if llm_res.get("recommended_actions"):
+                        groq_actions = [str(a) for a in llm_res["recommended_actions"]]
+                    if llm_res.get("primary_action"):
+                        primary_action = str(llm_res["primary_action"]).strip()
+                    if llm_res.get("rationale"):
+                        rationale = str(llm_res["rationale"]).strip()
+                    if isinstance(llm_res.get("confidence_percent"), (int, float)):
+                        confidence = float(llm_res["confidence_percent"])
+                    break
+            except Exception as exc:
+                last_err = exc
+                logger.warning("Copilot LLM provider '%s' failed: %s", prov, exc)
+
+        if not explanation:
+            raise HTTPException(
+                status_code=503,
+                detail=f"LLM reasoning unavailable (tried groq, nvidia): {last_err}",
             )
-
-            user_prompt = (
-                f"Operator Inquiry: {req.prompt}\n"
-                f"Target Asset: {req.asset_id}\n"
-                f"Operating Mode: {state.operating_mode.value}\n"
-                f"Evaluated Risk Score: {risk_assessment.risk_score:.2f} ({risk_assessment.risk_tier.value})\n"
-                f"Live Process Telemetry: {json.dumps(asset_telem, default=str)}\n"
-                f"Active Alarms: {json.dumps(asset_alarms, default=str)}\n"
-                f"Active SIMOPS: {state.metadata.get('simops_active', False)}\n"
-                f"Active Permits: {len(state.active_permits)} active\n"
-                f"ML Diagnostic Inference: {json.dumps({k: v.model_dump() for k, v in ml_results.items()}, default=str)}\n"
-                f"Historical Memory Records:\n{rag_context if rag_context else 'No prior catastrophic incidents matching this pattern.'}\n"
-            )
-
-            llm_res = await chat_json(system_prompt, user_prompt, timeout=12.0)
-            if isinstance(llm_res, dict):
-                explanation = llm_res.get("response", "").strip()
-                raw_spoken = llm_res.get("spoken_text") or explanation
-                spoken_text = clean_spoken_output(raw_spoken)
-                if llm_res.get("recommended_actions"):
-                    groq_actions = list(llm_res["recommended_actions"])
-                if llm_res.get("primary_action"):
-                    primary_action = str(llm_res["primary_action"]).strip()
-                if llm_res.get("rationale"):
-                    rationale = str(llm_res["rationale"]).strip()
-                if isinstance(llm_res.get("confidence_percent"), (int, float)):
-                    confidence = float(llm_res["confidence_percent"])
-        except Exception as exc:
-            logger.warning("Groq copilot inquiry execution warning: %s", exc)
 
     if not explanation:
-        explanation = (
-            f"NOVA Real-Time Plant Intelligence for {req.asset_id}: "
-            f"Operating Mode is {state.operating_mode.value} with overall risk evaluated at {risk_assessment.risk_score:.2f} ({risk_assessment.risk_tier.value}). "
-            f"{len(state.active_alarms)} alarms active across unit. Primary telemetry values: {list(asset_telem.items())[:3]}."
-        )
+        raise HTTPException(status_code=400, detail="Prompt cannot be empty.")
 
     if not spoken_text:
-        spoken_text = (
-            f"NOVA reporting on asset {req.asset_id}. Plant operating mode is {state.operating_mode.value}. "
-            f"Evaluated risk is {risk_assessment.risk_tier.value} at {risk_assessment.risk_score:.2f}. "
-            f"Recommended mitigation is {primary_action}."
-        )
+        spoken_text = explanation
 
-    recommendation_card = {
-        "actionTitle": primary_action,
-        "rationale": rationale,
-        "targetEquipmentTag": req.asset_id,
-        "confidencePercent": round(confidence),
-        "evidenceCount": max(len(state.active_alarms), 1),
-        "correlatedSignalsCount": max(len(asset_telem), 2),
-        "approved": False,
-    }
+    recommendation_card = (
+        {
+            "actionTitle": primary_action,
+            "rationale": rationale,
+            "targetEquipmentTag": req.asset_id,
+            "confidencePercent": round(confidence),
+            "evidenceCount": rag_hits_count + len(state.active_alarms),
+            "correlatedSignalsCount": len(asset_telem),
+            "approved": False,
+        }
+        if groq_actions and primary_action and confidence > 0
+        else None
+    )
 
     return {
         "response": explanation,
@@ -656,6 +760,8 @@ async def query_copilot(req: CopilotQueryRequest) -> Dict[str, Any]:
         "evidence_package": evidence_package.model_dump(),
         "recommended_actions": groq_actions,
         "recommendation": recommendation_card,
+        "llm_provider": llm_provider_used,
+        "rag_hits": rag_hits_count,
         "advisory_only": True,
     }
 
