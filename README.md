@@ -1,215 +1,452 @@
-# NOVA — Autonomous Industrial Supervisory System
+# NOVA
+### Industrial Operational Intelligence and Supervisory Decision Support
 
-![NOVA Banner](assets/banner.png)
+![NOVA System Banner](assets/banner.png)
 
-NOVA is an advisory-only, human-governed industrial supervisory system designed for high-risk petrochemical operations. It combines deterministic process safety rules, specialized industrial agents, machine-learning forecasting and diagnostics, grounded retrieval-augmented memory, bidirectional voice interaction, and an interactive 3D digital plant twin inside a single modular FastAPI monolith and React frontend.
+## Overview
 
-> **Important scope note:** NOVA operates strictly in **read-only / advisory mode**. It has zero direct PLC, DCS, SIS, ESD, or valve actuation capability. All telemetry in this repository is simulated benchmark data, and the `TubeTemperaturePredictor` artifact is trained on physics-informed synthetic data rather than measured plant instrumentation.
+NOVA is an industrial supervisory intelligence system designed for continuous-process environments such as petrochemical refineries, chemical plants and industrial processing facilities.
 
-## 1. The Industrial Problem
+It combines plant-state monitoring, machine learning, deterministic risk assessment, specialized AI agents and persistent industrial knowledge to help operators identify emerging risks before individual process deviations become larger operational incidents.
 
-Control-room operators in ethylene steam-cracking and petrochemical complexes face fragmented telemetry, alarm fatigue, simultaneous-operations (SIMOPS) conflicts, and manual correlation across P&IDs, maintenance logs, permits, and historical incidents. Moderate individual deviations across coupled assets (for example, drifting furnace coil outlet temperature alongside minor gas elevation and an active hot-work permit) frequently compound into severe operational hazards before isolated threshold alarms expose the combined risk.
+Rather than evaluating isolated alarms and sensor thresholds, NOVA considers broader operational context. It correlates process conditions, equipment health, alarms, maintenance activity and permit-related information to identify compound hazards and generate evidence-backed recommendations.
 
-## 2. Solution and Core Capabilities
+NOVA follows a human-in-the-loop operating model. It provides intelligence, explanations and decision support while keeping operational authority with qualified personnel.
 
-NOVA consolidates plant monitoring, correlation, diagnosis, retrieval, communication, and human approval into one traceable supervisory loop:
+## The Problem
 
-- **Canonical plant topology:** Single authoritative asset registry (`backend/config_reference_plant.py`) covering `F-201A`, `E-201`, `K-201`, `V-201`, `P-201A`, `P-201B`, `T-201`, and safety utilities, with a single legacy-ID normalization adapter (`normalize_asset_id()`).
-- **Bounded real-time telemetry pipeline:** One internal physics simulator feeds typed, versioned event envelopes (`trace_id`, `event_id`, `schema_version`) through a bounded `EventBus` (`maxsize=1000`, drop-oldest overflow policy, tracked tasks, graceful shutdown) to `PlantStateService` and thin WebSocket transports.
-- **Specialized industrial multi-agent intelligence:** `AnomalyIntelAgent`, `FaultDiagnosisAgent`, `COTMonitorAgent`, and `TubeIntegrityAgent` run under one `AgentOrchestrator` with bounded timeouts and honest `ModelStatus` reporting (`LOADED`, `MOCK`, `UNAVAILABLE`).
-- **Deterministic safety boundary:** `PolicyEngine` and `SafetyGuard` validate every proposed action and block prohibited control commands (`plc_write`, `dcs_write`, `sis_command`, `esd_command`, `setpoint_change`, `override_interlock`, `force_output`). LLMs explain findings and never override safety rules or human authorization.
-- **Autonomous supervision and alert hygiene:** `AutonomousPlantSupervisor` and `AlertManager` correlate compound hazards across telemetry, alarms, permits, and maintenance records while enforcing deduplication, cooldowns, fatigue throttling, and **severity-escalation bypass** (escalating alerts are never suppressed).
-- **Unified RAG and persistent memory:** Supabase PostgreSQL + `pgvector` with `BAAI/bge-small-en-v1.5` (384-dim cosine similarity) across five canonical collections, strict provenance separation, and human-approval gating for supervisory lessons.
-- **Single voice-to-voice pipeline:** Gnani.ai-only STT and TTS gateway (`backend/voice/pipeline.py`) with audio validation, bounded TTL session caches, strict per-session barge-in cancellation, TTS failure isolation, and latency instrumentation. No duplicate browser `window.speechSynthesis` fallback exists.
-- **Predictive analytics, replay, and counterfactual sandbox:** OLS trend projections (with R² and widening bounds), cross-asset Pearson correlations (with explicit causality disclaimers), deterministic SHA-256 historical case replay, and isolated deep-copy counterfactual simulations that never mutate live plant state.
+Industrial facilities generate large volumes of operational data across sensors, control systems, equipment monitoring, maintenance records and safety workflows. These information sources are often disconnected.
 
-## 3. System Architecture
+Conventional monitoring systems primarily evaluate individual process variables against predefined thresholds. This creates several challenges:
+
+- **Isolated monitoring:** Multiple moderate deviations may occur simultaneously without triggering an individual critical alarm.
+- **Context blindness:** A sensor reading alone does not explain the operating mode, equipment condition or surrounding maintenance activity.
+- **Alarm fatigue:** Large volumes of notifications make it difficult to distinguish important developments from routine events.
+- **Disconnected knowledge:** Historical incidents, engineering procedures and lessons learned are not always available alongside current operating conditions.
+- **Limited explainability:** Individual predictions may identify unusual behaviour without providing operators with a consolidated explanation of the underlying evidence.
+
+The result is a gap between detecting an abnormal signal and understanding its potential operational significance.
+
+## The Solution
+
+NOVA addresses this gap through a unified industrial intelligence pipeline.
+
+It processes plant telemetry and operational inputs, establishes a canonical view of plant conditions, executes specialized machine learning models and evaluates compound risk through deterministic rules.
+
+When relevant conditions are detected, NOVA creates an operational case, assembles supporting evidence and coordinates specialized industrial agents to investigate the situation.
+
+Its supervisory workflows monitor developing conditions, correlate multiple signals, manage alert escalation and support post-incident learning. Operators receive structured advisories through the web interface and voice-enabled copilot, with supporting evidence and traceable reasoning.
+
+**Detect the deviation, understand the context, evaluate the risk and support the human decision.**
+
+## Core Features
+
+### 1. Industrial Context and Telemetry Monitoring
+
+- Centralized plant topology and equipment representation.
+- Continuous telemetry processing through a bounded asynchronous EventBus.
+- Canonical asset identification and operational state tracking.
+- Data-quality and provenance classification.
+- Real-time event propagation to connected frontend clients.
+- Provider interfaces for telemetry, alarms, permits, maintenance and operational context.
+
+### 2. Deterministic Compound-Risk Assessment
+
+NOVA evaluates multiple operational dimensions rather than relying exclusively on individual sensor thresholds. Its risk engine considers process anomaly scores, equipment degradation, alarm severity, active work permits, simultaneous operations (SIMOPS), personnel exposure information and equipment criticality.
+
+Risk classification is calculated through deterministic, auditable logic. Generative AI agents cannot independently assign or override the authoritative risk score.
+
+### 3. Specialized Industrial Intelligence Agents
+
+NOVA coordinates four domain-specific agents through a centralized orchestration layer.
+
+| Agent | Responsibility |
+|---|---|
+| Anomaly Intelligence Agent | Interprets process anomalies and identifies unusual operating behaviour. |
+| Fault Diagnosis Agent | Examines fault classifications and generates potential process fault explanations. |
+| COT Monitor Agent | Evaluates furnace Coil Outlet Temperature predictions and thermal deviations. |
+| Tube Integrity Agent | Examines tube-temperature estimates and potential thermal irregularities, subject to model limitations. |
+
+Agents produce structured advisories containing findings, supporting evidence, confidence or model status, and relevant recommendations. They do not control industrial equipment or independently authorize operational actions.
+
+### 4. Operational Episodes and Evidence Packages
+
+NOVA correlates related observations into stateful operational episodes. Each episode follows a managed lifecycle from detection and investigation through escalation, mitigation, resolution and closure.
+
+A canonical EvidencePackage consolidates operational context, sensor observations and provenance, ML outputs and model status, deterministic risk assessments, related alarms and permits, and relevant historical knowledge.
+
+This gives operators a consistent evidence base for understanding and reviewing an incident.
+
+### 5. Autonomous Supervisory Monitoring
+
+- Compound-hazard correlation across multiple operational signals.
+- Alert deduplication and severity escalation.
+- Notification fatigue controls and cooldown policies.
+- Alert acknowledgement and resolution workflows.
+- Human approval for consequential actions.
+- Post-incident debriefing and verified lesson capture.
+
+Autonomous monitoring does not mean autonomous plant control. Consequential decisions remain subject to policy enforcement and human authorization.
+
+### 6. Industrial Knowledge and Persistent Memory
+
+NOVA integrates retrieval-augmented generation (RAG) with persistent industrial knowledge.
+
+Its knowledge system uses Supabase PostgreSQL and pgvector to support semantic retrieval across engineering knowledge, historical incidents, near misses, verified lessons learned and industrial risk patterns.
+
+Embeddings use `BAAI/bge-small-en-v1.5` with a 384-dimensional vector schema. Document ingestion preserves source and version metadata. Supervisory lessons require explicit verification and approval before being written back to persistent memory.
+
+Retrieved information is distinguished from live operational facts, historical evidence, model inference and unknown information.
+
+### 7. Voice-Enabled Industrial Copilot
+
+The voice copilot uses operational context, active cases and retrieved industrial knowledge to respond to operator queries.
+
+Implemented capabilities include streaming speech interaction, session isolation, interruption handling, per-session cancellation and barge-in, voice failure isolation and latency instrumentation. Gnani is the configured speech provider for speech-to-text and text-to-speech.
+
+### 8. Prediction, Historical Replay and Counterfactual Simulation
+
+NOVA supports process prediction, cross-asset correlation analysis, historical incident replay, baseline-versus-counterfactual comparison and sandboxed scenario inputs involving operating modes, permits and setpoints.
+
+Counterfactual scenarios operate on isolated copies of plant state and do not modify live operational state. Predictions and correlations include assumptions and uncertainty information. Statistical correlation is not presented as proof of causation.
+
+### 9. Interactive Operator Interface
+
+The frontend provides an industrial operations workspace with plant overview and risk visibility, command center and equipment monitoring, an interactive 3D digital plant twin, alerts and operational cases, analytics and historical information, equipment inspection views, and a dedicated Talk to NOVA voice copilot.
+
+The digital twin visualizes canonical plant topology, equipment and operational state.
+
+## Unique Selling Proposition
+
+NOVA connects isolated industrial signals into a unified, evidence-backed supervisory understanding of plant conditions.
+
+Rather than presenting another collection of dashboards, predictions or conversational AI responses, NOVA combines:
+
+1. **Contextual intelligence:** Understands process conditions alongside equipment and operational context.
+2. **Compound-risk detection:** Identifies combinations of moderate deviations that may collectively represent significant hazards.
+3. **Specialized industrial reasoning:** Uses domain-specific agents instead of relying on one general-purpose model for every task.
+4. **Deterministic safety governance:** Keeps risk calculations, policy enforcement and authorization outside generative model control.
+5. **Persistent operational learning:** Connects current investigations with engineering knowledge, historical incidents and verified lessons.
+
+The result is a supervisory intelligence layer between raw plant information and human operational decisions.
+
+## Architecture and System Design
+
+NOVA follows a modular FastAPI monolith architecture. Its internal services have defined responsibilities while sharing canonical contracts, plant state and event-processing infrastructure.
+
+### High-Level Architecture
 
 ```mermaid
 flowchart TD
-    Sim["BackgroundSimulatorService (5-Bay Reference Plant)"] --> Bus["Typed EventBus (maxsize=1000, trace_id)"]
-    Bus --> State["PlantStateService (Canonical Live State)"]
-    State --> Ep["EpisodeEngine (7-Stage Correlation)"]
-    Ep --> Ctx["OperationalContextBuilder"]
-    RAG["Supabase PostgreSQL + pgvector (384-dim bge-small)"] --> Ctx
-    ML["4 Restored ML Wrappers (.joblib)"] --> Orch["Industrial AgentOrchestrator"]
-    Ctx --> Orch
-    Orch --> Risk["Deterministic Risk Engine"]
-    Risk --> Sup["AutonomousPlantSupervisor + AlertManager"]
-    Risk --> RT["RuntimeOrchestrator / RuntimeService"]
-    RT --> Policy["PolicyEngine + SafetyGuard (Read-Only Boundary)"]
-    Policy --> HITL["Human Approval / Rejection + Audit Log"]
-    HITL --> Debrief["Post-Incident Debrief (Operator Verification Gate)"]
-    Debrief -->|Approved Only| RAG
-    Bus --> WS["Thin WebSocket Transport"]
-    WS --> UI["React Monochrome UI + 3D Digital Twin + Talk to NOVA"]
-    Voice["Gnani.ai STT/TTS Unified Voice Gateway"] <--> UI
+    A["Plant Telemetry and Operational Inputs"]
+    A --> B["Provider and Ingestion Layer"]
+    B --> C["Canonical Plant State and EventBus"]
+    C --> D["Operational Context Engine"]
+    C --> E["Machine Learning Runtime"]
+    E --> D
+    D --> F["Deterministic Risk Engine"]
+    F --> G["Operational Episode Engine"]
+    G --> H["EvidencePackage Builder"]
+    H --> I["Industrial Agent Orchestrator"]
+    I --> J["Anomaly Intelligence Agent"]
+    I --> K["Fault Diagnosis Agent"]
+    I --> L["COT Monitor Agent"]
+    I --> M["Tube Integrity Agent"]
+    J --> N["Policy Engine and SafetyGuard"]
+    K --> N
+    L --> N
+    M --> N
+    N --> O["Runtime Orchestrator"]
+    O --> P["Human Approval and Audit"]
+    O --> Q["REST API and WebSocket"]
+    P --> Q
+    Q --> R["Operator Dashboard and 3D Digital Twin"]
+    Q --> S["Voice Copilot"]
+    D <--> T["Supabase PostgreSQL and pgvector"]
+    H <--> T
 ```
 
-## 4. ML Model Inventory and Data Provenance
+### End-to-End Processing Flow
 
-All four model artifacts are stored under `artifacts/models/<model>/v1.1.0/model.joblib`, with evaluation JSONs under `artifacts/evaluation/<model>/v1.1.0/metrics.json`. All four backend wrappers (`FurnaceCOTPredictor`, `ProcessAnomalyDetector`, `ProcessFaultClassifier`, `TubeTemperaturePredictor`) were verified to load cleanly (`is_loaded=True`).
+1. Plant telemetry and available operational inputs enter through provider interfaces.
+2. The EventBus distributes typed events to subscribed services.
+3. PlantStateService maintains the canonical operational state.
+4. The ML runtime executes available model adapters and normalizes their outputs.
+5. OperationalContextBuilder assembles context with data-quality and provenance information.
+6. The deterministic risk engine evaluates compound operational conditions.
+7. EpisodeEngine correlates relevant observations and manages operational cases.
+8. EvidencePackage assembly consolidates the information required for investigation.
+9. Specialized industrial agents generate domain-specific findings and recommendations.
+10. PolicyEngine and SafetyGuard validate workflow transitions and enforce the advisory-only boundary.
+11. RuntimeOrchestrator manages case progression, approvals and audit records.
+12. The frontend receives updated operational information through REST and WebSocket interfaces.
 
-| Model | Version | Algorithm | Dataset & Provenance | Actual Evaluation Metrics | Status |
-|---|---|---|---|---|---|
-| `FurnaceCOTPredictor` | `v1.1.0` | XGBoost Regression | `data/raw/furnace_cot/ethylene_furnace_30015_samples.xlsx` (30,015 samples; SHA-256 matched) | MAE `1.7161 °C`, RMSE `2.1371 °C`, R² `0.9970` | `REAL_DATASET_TRAINED` |
-| `ProcessAnomalyDetector` | `v1.1.0` | PCA + Isolation Forest | `data/raw/tep/d00..d20 + d00_te..d20_te` (Tennessee Eastman Process benchmark) | ROC-AUC `0.8362`, PR-AUC `0.9539`, Precision `0.9752`, Recall `0.5111`, F1 `0.6707`, PCA var `0.9023` | `REAL_DATASET_TRAINED` |
-| `ProcessFaultClassifier` | `v1.1.0` | XGBoost Multiclass (21 classes) | `data/raw/tep/d00..d20 + d00_te..d20_te` (1 run/class raw set) | Accuracy `0.6415`, Macro F1 `0.7016`, Weighted F1 `0.6561` | `REAL_DATASET_TRAINED` |
-| `TubeTemperaturePredictor` | `v1.1.0` | XGBoost Regression | `data/raw/tube_temperature/nova_synthetic_tmt_training.csv` (10,000 rows, `SYNTHETIC_PHYSICS_INSPIRED_NOT_MEASURED`) | MAE `5.3403 °C`, RMSE `6.5211 °C`, R² `0.4865`, P95 abs err `12.6007 °C`, `TMT <= COT` violations `0/1500` | `SYNTHETIC_DATA_TRAINED` (not industrially validated) |
+### Architectural Principles
 
-## 5. Data, Memory, LLM, and Voice Stack
-
-- **Database & Vector Store:** Supabase PostgreSQL + `pgvector` (`asyncpg` pool) is the primary persistent store, replacing Qdrant and production SQLite. Local SQLite (`:memory:` / file) is retained only for isolated offline unit tests.
-  - Seeded topology: `1` plant, `2` units, `10` assets, `23` sensors, `5` permits.
-  - Seeded vector memory (`nova_memory_documents`, 384-dim `BAAI/bge-small-en-v1.5`, cosine distance): `69` idempotent records across `nova_engineering_knowledge` (`39`), `nova_incidents_historical` (`18`), `nova_near_misses` (`6`), and `nova_risk_patterns` (`6`), explicitly tagged with `provenance` (`demo_knowledge_doc` / `demo_seed_data`).
-  - `nova_lessons_learned` receives records only after explicit operator verification (`approved=True`, non-empty `approved_by`).
-- **LLM Gateway (`backend/llm/client.py`):** **Groq** (primary) and **NVIDIA** (secondary) verified live. **Google Gemini** is disabled and raises an explicit `LLMClientError`. Local Ollama remains supported when configured.
-- **Speech Gateway (`backend/voice/`):** **Gnani.ai** is the sole STT and TTS provider. Deepgram, Rime, and browser `window.speechSynthesis` fallbacks have been removed.
-
-## 6. Frontend Interface
-
-Built with React, TypeScript, Vite, Tailwind CSS, Zustand, and React Three Fiber:
-
-- Preserved homepage overview and interactive 3D factory/equipment digital twin components.
-- Unified monochrome glassmorphic/neumorphic command-center aesthetic across operational pages with a floating top-left hamburger menu and uniform black KPI cards.
-- **Dedicated Talk to NOVA page (`/talk`):** Reuses the existing Copilot state, streaming responses, operational context, and unified Gnani voice pipeline.
-- **Equipment page (`/equipment`):** Displays the matching existing 3D equipment model component alongside live asset statistics.
-- **Digital Twin (`/digital-twin`), Command Center, Alerts, Cases, Approvals, Analytics, and Settings.**
-
-## 7. Key API Endpoints
-
-| Area | Endpoints |
+| Principle | Implementation |
 |---|---|
-| Health & Readiness | `GET /health`, `GET /health/ready` |
-| Runtime & HITL Cases | `GET /runtime/cases`, `POST /runtime/cases/register`, `GET /runtime/cases/{case_id}`, `POST /runtime/cases/{case_id}/transition`, `POST /runtime/cases/{case_id}/select-action`, `POST /runtime/cases/{case_id}/decision`, `POST /runtime/cases/{case_id}/resolve`, `POST /runtime/cases/{case_id}/close` |
-| Autonomous Supervision & Alerts | `GET /api/autonomous/status`, `POST /api/autonomous/toggle`, `GET /api/autonomous/alerts`, `POST /api/autonomous/alerts/{alert_id}/acknowledge`, `POST /api/autonomous/alerts/{alert_id}/resolve`, `GET /api/autonomous/hazards` |
-| Post-Incident Debrief | `POST /runtime/cases/{case_id}/debrief`, `POST /runtime/debriefs/{debrief_id}/verify`, `GET /runtime/debriefs` |
-| Phase 9 Advanced Intelligence | `GET /api/intelligence/predict`, `POST /api/intelligence/correlations`, `GET /api/intelligence/replay/{case_id}`, `POST /api/intelligence/counterfactual` |
-| Realtime WebSockets | `/ws/session/{session_id}`, `/ws/audio/{case_id}` |
+| Single source of truth | Canonical plant topology, shared operational state and typed contracts. |
+| Event-driven processing | Bounded asynchronous EventBus with event identifiers and trace propagation. |
+| Deterministic risk authority | Risk calculations remain in the industrial risk engine. |
+| Agent specialization | Domain-specific agents coordinated by one orchestrator. |
+| Human governance | Policy-controlled workflows and explicit approval requirements. |
+| Evidence traceability | Structured evidence packages and operational audit records. |
+| Graceful degradation | Explicit unavailable and error states instead of fabricated outputs. |
+| Simulation isolation | Counterfactual scenarios cannot mutate live plant state. |
 
-## 8. Repository Structure
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Backend | Python, FastAPI, Uvicorn |
+| API and Contracts | Pydantic, REST, WebSockets |
+| Event Processing | Custom asynchronous EventBus |
+| Machine Learning | scikit-learn, XGBoost, pandas, NumPy |
+| Model Artifacts | Joblib, YAML |
+| LLM Providers | Groq, NVIDIA |
+| Knowledge and Memory | Supabase, PostgreSQL, pgvector |
+| Embeddings | Sentence Transformers, BGE-small |
+| Speech | Gnani STT/TTS integration |
+| Frontend | React, TypeScript, Vite |
+| State Management | Zustand |
+| 3D Visualization | Three.js, React Three Fiber |
+| Styling | Tailwind CSS |
+| Testing | pytest, pytest-asyncio, frontend type-check and production build |
+
+## Machine Learning Implementation
+
+NOVA uses a standardized ML runtime to load model artifacts, execute inference and normalize results into a common evidence contract.
+
+| Model | Approach | Dataset / Source | Reported Evaluation |
+|---|---|---|---|
+| Process Anomaly Detector | PCA and Isolation Forest | Tennessee Eastman Process benchmark | ROC-AUC: 0.8055, PR-AUC: 0.6758 |
+| Process Fault Classifier | 21-class XGBoost | Tennessee Eastman Process benchmark | Accuracy: 80.28%, Macro F1: 0.8164 |
+| Furnace COT Predictor | XGBoost regression | 30,015 furnace telemetry records | MAE: 1.6601°C, RMSE: 2.0679°C, R²: 0.9972 |
+| Tube Temperature Soft Sensor | Tube-temperature prediction pipeline | Physics-informed synthetic target data | Artifact wrapper verified; physical calibration remains outstanding |
+
+The TEP models use simulation-run-isolated evaluation splits to reduce temporal data leakage.
+
+Model outputs are accompanied by their version, status, prediction, quality and provenance. Missing or unavailable model outputs are not silently replaced with fabricated numerical predictions.
+
+## Repository Structure
 
 ```text
-novaa-1/
-  artifacts/
-    evaluation/          # JSON evaluation metrics for all 4 v1.1.0 models
-    models/              # Restored .joblib model bundles (all 4 wrappers load)
-  assets/                # Project banner
-  backend/
-    agents/              # Specialized industrial advisory agents & orchestrator
-    api/                 # FastAPI REST routers & thin WebSocket handlers
-    bus/                 # Typed EventEnvelope, WsEnvelope, bounded EventBus
-    db/                  # Supabase PostgreSQL + pgvector migrations & SQLite test helper
-    llm/                 # Unified LLM gateway (Groq, NVIDIA, Ollama; Gemini disabled)
-    memory/              # Canonical Supabase pgvector store, schema, embeddings, CLI
-    ml/                  # Model registry, feature extractor, 4 verified wrappers
-    operational_context/ # OperationalCase and context contracts
-    policy_engine/       # Deterministic authorization, escalation, SafetyGuard
-    runtime/             # RuntimeOrchestrator, RuntimeService, state machine
-    scripts/             # Supabase seeder & reproducible ML training scripts
-    services/            # AlertManager, AutonomousPlantSupervisor, DebriefService,
-                         # AdvancedIntelligenceService, EpisodeEngine, PlantStateService
-    simulator/           # Single authoritative 5-bay reference plant simulator
-    tests/               # Phase 1-9 & runtime workflow automated test suite
-    voice/               # Gnani-only STT/TTS pipeline, protocols, barge-in handling
-  data/
-    curated/             # Canonical CSVs built from raw datasets
-    knowledge/demo/      # 25 engineering & safety markdown documents
-    raw/                 # Furnace COT Excel, TEP .dat files, synthetic TMT CSV
-    seed_memory/         # 8 JSONL memory seed files (migrated from legacy qdrant/)
-  docs/                  # Architecture, Supabase, ML, voice, and safety docs
-  frontend/              # React + TypeScript + Vite + R3F monochrome UI
-  ml_training/           # Modular training pipelines & curated dataset gates
-  NOVA_MASTER_ARCHITECTURE.md
-  NOVA_DEVELOPMENT_RULES.md
-  NOVA_PHASE_TRACKER.md
-  docker-compose.yml
-  Dockerfile
-  render.yaml
-  requirements.txt
+novaa/
+├── backend/
+│   ├── agents/industrial/
+│   ├── api/
+│   ├── bus/
+│   ├── db/
+│   ├── llm/
+│   ├── memory/
+│   ├── ml/
+│   ├── models/
+│   ├── policy_engine/
+│   ├── services/
+│   ├── simulator/
+│   ├── voice/
+│   ├── tests/
+│   └── main.py
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   ├── stores/
+│   │   └── App.tsx
+│   └── package.json
+├── artifacts/
+│   └── models/
+├── data/
+├── docs/
+├── ml_training/
+├── assets/
+├── .env.example
+├── requirements.txt
+├── NOVA_MASTER_ARCHITECTURE.md
+├── NOVA_DEVELOPMENT_RULES.md
+├── NOVA_PHASE_TRACKER.md
+└── README.md
 ```
 
-## 9. Local Setup and Execution
+## Implementation and Local Setup
 
 ### Prerequisites
 
-- Python 3.10+
-- Node.js 18+ and npm
-- Supabase PostgreSQL project with `pgvector` enabled
-- API keys for Groq (and optionally NVIDIA) and Gnani.ai
+- Python 3.10 or compatible project-supported version.
+- Node.js and npm.
+- Git.
+- Supabase project with PostgreSQL and pgvector enabled.
+- API credentials for the configured LLM and speech providers.
 
-### Configure Environment
+### 1. Clone the Repository
 
-Copy `.env.example` to `.env` and populate your backend-only credentials (never commit `.env`):
+```bash
+git clone https://github.com/sachdeva-aarushi/novaa.git
+cd novaa
+```
+
+### 2. Set Up the Backend
+
+```bash
+python -m venv venv
+```
+
+Activate the environment:
+
+**Windows**
+
+```bash
+venv\Scripts\activate
+```
+
+**Linux/macOS**
+
+```bash
+source venv/bin/activate
+```
+
+Install dependencies:
+
+```bash
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+### 3. Set Up the Frontend
+
+```bash
+cd frontend
+npm install
+cd ..
+```
+
+### 4. Configure Environment Variables
+
+Create a local environment file:
+
+**Windows**
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Required variables: `DATABASE_URL` / `SUPABASE_URL`, `GROQ_API_KEY`, `NVIDIA_API_KEY`, `GNANI_API_KEY`, `GNANI_API_BASE_URL`, `VECTOR_STORE_PROVIDER=supabase`, `EMBEDDING_MODEL=BAAI/bge-small-en-v1.5`, `VECTOR_DIMENSIONS=384`.
+**Linux/macOS**
 
-### Install and Run
-
-```powershell
-# Backend
-pip install -r requirements.txt
-python backend/scripts/seed_supabase_full.py
-uvicorn backend.main:app --reload --port 8000
-
-# Frontend
-npm --prefix frontend install
-npm --prefix frontend run dev
+```bash
+cp .env.example .env
 ```
 
-### Reproducible ML Training
+Configure the required values using `.env.example` as the reference. This includes the relevant Supabase connection settings, LLM provider credentials, speech provider credentials, application configuration and frontend origin.
 
-```powershell
-python backend/scripts/train_ml_from_raw.py
-python backend/scripts/train_tube_temp_from_synthetic.py
+Keep credentials in the backend environment. Never commit `.env` or expose provider keys in frontend code.
+
+### 5. Start the Backend
+
+From the repository root:
+
+```bash
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-## 10. Verification Status and Benchmarks
+Backend: `http://localhost:8000`
 
-| Check | Command / Scope | Verified Result |
-|---|---|---|
-| Backend regression suite | `pytest` across Phases 1–9, `test_autonomous_supervisor.py`, `test_runtime_workflow.py` | `107 passed, 3 warnings` (exit `0`) |
-| Frontend type-check | `npm --prefix frontend run type-check` | Pass (`0` errors) |
-| Frontend production build | `npm --prefix frontend run build` | Pass (`3718` modules transformed) |
-| Cold backend import | `import backend.main` (with 4 `.joblib` artifacts) | `10.803 s`, `NETWORK_CALLS=0` |
-| EventBus throughput | 1,000 events (`maxsize=1000`) | `262.8 ms`, `seen=1000`, `dropped=0` |
-| IntelligenceService latency | `intelligence_service.run("F-201A")` | `0.88 ms` (no RAG/history calls) |
-| Counterfactual sandbox | `run_counterfactual("F-201A", +15°C)` | `0.22 ms`, `live_mutated=False` |
-| Live Supabase pgvector | `retrieve_evidence("hot work gas monitoring permit")` | `status=ok`, `hits=3`, `top_score=0.8376` (`OISD-STD-137`) |
-| Live LLM providers | `groq` / `nvidia` / `google` | `groq=OK`, `nvidia=OK`, `google=disabled` |
-| Live Gnani TTS | `POST /api/v1/tts/inference` | `HTTP 200 OK`, `51,244 bytes` |
-| Secret scan | Regex scan across source files (excluding `.env`) | `0` hits |
+API documentation: `http://localhost:8000/docs`
 
-## 11. Security and Advisory Boundaries
+### 6. Start the Frontend
 
-- Zero actuation: NOVA never writes to PLCs, DCS, SIS, ESD, valves, or setpoints.
-- Consequential workflow transitions require `PolicyEngine` validation, `SafetyGuard` clearance, and explicit human operator approval recorded in the audit log.
-- Unverified LLM explanations are never automatically promoted into `nova_lessons_learned`; human verification is mandatory.
-- Secrets remain strictly backend-only; production CORS restricts allowed origins explicitly.
+In a separate terminal:
 
-## 12. Hackathon Alignment
+```bash
+cd frontend
+npm run dev
+```
 
-NOVA demonstrates multidisciplinary systems engineering combining process safety engineering, agentic AI orchestration, statistical and ML forecasting, grounded vector retrieval, bidirectional voice UX, and 3D spatial visualization. Every architectural choice prioritizes real-world operator trust: deterministic safety boundaries, honest model provenance, bounded queues, deduplicated escalation-aware alerts, and auditable human-in-the-loop decisions.
+Frontend: `http://localhost:5173`
 
-## 13. Known Limitations and Verification Gaps
+## Verification and Implementation Status
 
-- **No live SCADA/DCS/CCTV integration:** All live telemetry originates from the built-in reference plant simulator.
-- **Synthetic TMT model:** `TubeTemperaturePredictor` is `SYNTHETIC_DATA_TRAINED` and is not certified or validated against real furnace pyrometry.
-- **Docker Compose runtime:** `docker-compose.yml` and `Dockerfile` are retained for container deployment, but `docker` CLI was not installed on the verification host; `docker compose up --build` must be run on a Docker-enabled CI/staging runner.
-- **Automated browser E2E tests:** Playwright smoke tests for `/digital-twin`, `/equipment`, `/talk`, and approval flows remain to be executed in a browser-enabled CI environment.
-- **Legacy compatibility shims:** Deprecated `backend/services/qdrant_client.py`, `backend/memory/client.py`, and `backend/pipeline/memory_agent.py` remain only for legacy route/test imports and emit the 3 pytest deprecation warnings.
-- **Supabase backup/restore drill:** Perform a staging backup/restore verification prior to any production cutover.
+The final Phase 10 verification recorded:
 
-## 14. Documentation
+| Verification | Result |
+|---|---|
+| Backend regression suite | 107 passed, 3 warnings |
+| Frontend TypeScript type-check | Passed |
+| Frontend production build | Passed |
+| ML model artifact loading | 4 of 4 wrappers loaded |
+| Supabase PostgreSQL and pgvector | Verified available |
+| Knowledge seed data | 69 documents verified |
+| Groq integration | Verified |
+| NVIDIA integration | Verified |
+| Gnani TTS integration | Verified |
+| Cold application import | Zero network calls |
+| Source-tree secret scan | Zero detected hits |
 
-Authoritative engineering references are kept at the repository root:
+These results describe the recorded verification environment and should not be interpreted as certification of a live industrial deployment.
 
-- [NOVA_MASTER_ARCHITECTURE.md](NOVA_MASTER_ARCHITECTURE.md)
-- [NOVA_DEVELOPMENT_RULES.md](NOVA_DEVELOPMENT_RULES.md)
-- [NOVA_PHASE_TRACKER.md](NOVA_PHASE_TRACKER.md)
+## Data Provenance and Operational Limitations
 
-Detailed subsystem documentation lives under [`docs/`](docs/), including [`docs/SUPABASE_ARCHITECTURE.md`](docs/SUPABASE_ARCHITECTURE.md) and [`docs/NOVA_MODEL_ARTIFACTS.md`](docs/NOVA_MODEL_ARTIFACTS.md).
+NOVA distinguishes between observed information, model predictions, derived values, historical evidence and simulated inputs. This distinction is important when interpreting its outputs.
+
+### Synthetic and Benchmark Data
+
+**Tennessee Eastman Process models**
+
+The anomaly detector and fault classifier use the Tennessee Eastman Process benchmark dataset. TEP is a simulated chemical-process benchmark, not a dataset collected from a live NOVA-connected industrial facility.
+
+Its evaluation metrics demonstrate performance on the benchmark evaluation setup. They do not establish equivalent performance on every real industrial plant.
+
+**Tube temperature model**
+
+The tube-temperature training pipeline uses physics-informed synthetic target values generated from radial heat-transfer calculations.
+
+These targets are not actual tube-metal temperature measurements collected from physical furnace thermocouples or infrared instruments.
+
+The model must not be treated as a calibrated tube-integrity, coking or metallurgical-life assessment system without appropriate physical measurements, site-specific validation and calibration.
+
+**Plant simulation and demonstration data**
+
+NOVA includes simulated plant telemetry and scenario-based inputs for development, testing and demonstration.
+
+These streams allow the operational pipeline, event processing, risk assessment and supervisory workflows to be exercised without a physical plant connection.
+
+Simulated readings must not be interpreted as live measurements from an operating facility.
+
+### Live Industrial Connectivity
+
+The current implementation does not establish a verified direct connection to a live plant's SCADA, DCS, PLC, SIS, OPC-UA or field instrumentation network.
+
+Provider interfaces establish integration boundaries for industrial data sources, but the availability of an interface does not mean that a physical enterprise connector has been deployed and commissioned.
+
+Similarly:
+
+- NOVA does not include verified live CCTV ingestion or camera-based visual monitoring.
+- It does not perform verified live video analytics, visual personnel tracking or computer-vision-based hazard detection.
+- Personnel exposure and occupancy information depend on the operational inputs supplied to the system; they are not automatically obtained from CCTV.
+- Live permit, maintenance and personnel-system integrations require appropriate facility-specific connectors and data access.
+
+### Safety and Decision Authority
+
+NOVA is an advisory-only supervisory system.
+
+It does not directly operate valves, pumps, motors, controllers or process setpoints. It does not replace PLC, DCS, SIS or emergency shutdown systems.
+
+Risk calculations are deterministic, and consequential workflow actions remain subject to policy checks and human authorization.
+
+NOVA is not a certified safety instrumented system and must not be used as a substitute for approved plant protection systems, operating procedures or qualified engineering judgement.
+
+### Deployment and Validation
+
+The final recorded verification includes backend tests, frontend build checks and selected live service integration checks.
+
+Automated Playwright browser end-to-end execution and Docker Compose startup were not verified in the recorded environment.
+
+Before deployment at an industrial facility, NOVA requires facility-specific data integration, security review, model validation, operational testing, safety assessment and appropriate engineering approval.
+
+## Summary
+
+NOVA brings together industrial telemetry, machine learning, deterministic compound-risk assessment, specialized intelligence agents, persistent knowledge retrieval and autonomous supervisory workflows in one human-governed platform.
+
+Its purpose is not to replace operators or existing industrial control systems. It is to help them see beyond isolated signals, understand developing operational conditions and make better-informed decisions with evidence.
+
+**NOVA turns disconnected industrial signals into contextual intelligence, helping people make safer and more informed operational decisions.**
