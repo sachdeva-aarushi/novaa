@@ -18,6 +18,7 @@ Zero-Actuation Rule:
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -26,7 +27,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from backend.agents.industrial.anomaly_agent import AnomalyIntelAgent
-from backend.agents.industrial.base import AgentAdvisory, AgentSeverity
+from backend.agents.industrial.base import AgentAdvisory, AgentSeverity, ModelStatus
 from backend.agents.industrial.cot_agent import COTMonitorAgent
 from backend.agents.industrial.fault_agent import FaultDiagnosisAgent
 from backend.agents.industrial.tube_agent import TubeIntegrityAgent
@@ -72,8 +73,10 @@ class OrchestratedAdvisory(BaseModel):
     risk_tier: Optional[str] = None
 
     # Context and pipeline metadata
+    trace_id: Optional[str] = None
     context_id: Optional[str] = None
     agent_names: List[str] = Field(default_factory=list)
+    model_statuses: Dict[str, str] = Field(default_factory=dict)
     orchestration_duration_ms: float = 0.0
     providers_used: List[str] = Field(default_factory=list)
     warnings: List[str] = Field(default_factory=list)
@@ -131,42 +134,110 @@ class AgentOrchestrator:
             tube_agent or TubeIntegrityAgent(),
         ]
 
+    def _derive_model_status(
+        self,
+        context: OperationalContextSnapshot,
+        advisory: AgentAdvisory,
+    ) -> ModelStatus:
+        """Determine honest model availability status without fabricating LOADED."""
+        if advisory.model_status != ModelStatus.UNAVAILABLE:
+            return advisory.model_status
+        ml_summary = getattr(context, "ml_summary", None)
+        if ml_summary is None:
+            return ModelStatus.UNAVAILABLE
+        prov = getattr(advisory, "provenance", {}) or {}
+        if prov.get("is_mock") or prov.get("source") == "mock":
+            return ModelStatus.MOCK
+        raw_status = str(getattr(ml_summary, "status", "")).upper()
+        if raw_status == "MOCK":
+            return ModelStatus.MOCK
+        if raw_status == "OK" and advisory.model_sources:
+            return ModelStatus.LOADED
+        return ModelStatus.UNAVAILABLE
+
     def run(
         self,
         context: OperationalContextSnapshot,
         risk_assessment: Optional[Any] = None,
+        trace_id: Optional[str] = None,
     ) -> OrchestratedAdvisory:
         """
-        Run all four agents against the operational context.
-
-        Args:
-            context:         Assembled OperationalContextSnapshot
-            risk_assessment: Risk assessment from ContextRiskBridge (optional)
-
-        Returns:
-            OrchestratedAdvisory with all agent outputs and overall severity.
+        Run all four agents synchronously against the operational context.
         """
         t0 = datetime.now(timezone.utc)
+        resolved_trace_id = trace_id or getattr(context, "trace_id", None) or f"trc_{uuid.uuid4().hex[:12]}"
         advisories: List[AgentAdvisory] = []
         warnings: List[str] = []
 
-        # Dispatch to all agents
         for agent in self._agents:
             try:
                 advisory = agent.analyze(context, risk_assessment)
+                if advisory.trace_id is None:
+                    advisory.trace_id = resolved_trace_id
+                advisory.model_status = self._derive_model_status(context, advisory)
                 advisories.append(advisory)
             except Exception as exc:
                 logger.error(
-                    "AgentOrchestrator: agent %s failed for %s: %s",
-                    agent.name, context.asset_id, exc, exc_info=True,
+                    "AgentOrchestrator: agent %s failed for %s (trace_id=%s): %s",
+                    agent.name, context.asset_id, resolved_trace_id, exc, exc_info=True,
                 )
                 warnings.append(f"Agent {agent.name} failed: {exc}")
 
-        # Determine overall severity
+        return self._assemble_result(t0, context, risk_assessment, advisories, warnings, resolved_trace_id)
+
+    async def run_async(
+        self,
+        context: OperationalContextSnapshot,
+        risk_assessment: Optional[Any] = None,
+        trace_id: Optional[str] = None,
+        per_agent_timeout_s: float = 5.0,
+    ) -> OrchestratedAdvisory:
+        """Run all four specialized agents concurrently with bounded per-agent timeouts."""
+        t0 = datetime.now(timezone.utc)
+        resolved_trace_id = trace_id or getattr(context, "trace_id", None) or f"trc_{uuid.uuid4().hex[:12]}"
+        advisories: List[AgentAdvisory] = []
+        warnings: List[str] = []
+
+        async def _invoke(agent: Any) -> tuple[str, Optional[AgentAdvisory], Optional[str]]:
+            try:
+                adv = await asyncio.wait_for(
+                    asyncio.to_thread(agent.analyze, context, risk_assessment),
+                    timeout=per_agent_timeout_s,
+                )
+                if adv.trace_id is None:
+                    adv.trace_id = resolved_trace_id
+                adv.model_status = self._derive_model_status(context, adv)
+                return agent.name, adv, None
+            except asyncio.TimeoutError:
+                msg = f"Agent {agent.name} timed out after {per_agent_timeout_s}s"
+                logger.warning("AgentOrchestrator: %s (asset=%s trace_id=%s)", msg, context.asset_id, resolved_trace_id)
+                return agent.name, None, msg
+            except Exception as exc:
+                msg = f"Agent {agent.name} failed: {exc}"
+                logger.error("AgentOrchestrator: %s (asset=%s trace_id=%s)", msg, context.asset_id, resolved_trace_id, exc_info=True)
+                return agent.name, None, msg
+
+        outcomes = await asyncio.gather(*(_invoke(agent) for agent in self._agents))
+        for _name, adv, err in outcomes:
+            if adv is not None:
+                advisories.append(adv)
+            if err is not None:
+                warnings.append(err)
+
+        return self._assemble_result(t0, context, risk_assessment, advisories, warnings, resolved_trace_id)
+
+    def _assemble_result(
+        self,
+        t0: datetime,
+        context: OperationalContextSnapshot,
+        risk_assessment: Optional[Any],
+        advisories: List[AgentAdvisory],
+        warnings: List[str],
+        trace_id: str,
+    ) -> OrchestratedAdvisory:
         overall_severity = self._compute_overall_severity(advisories)
         is_safety_critical = any(a.is_safety_critical for a in advisories)
 
-        # Extract risk score from risk_assessment or highest advisory
         risk_score = None
         risk_tier = None
         if risk_assessment and hasattr(risk_assessment, "risk_score"):
@@ -175,11 +246,8 @@ class AgentOrchestrator:
             if risk_tier is not None:
                 risk_tier = str(risk_tier.value if hasattr(risk_tier, "value") else risk_tier)
 
-        # Build headline from most severe advisory
         headline = self._compute_headline(advisories, overall_severity, context.asset_id)
-
-        t1 = datetime.now(timezone.utc)
-        duration_ms = (t1 - t0).total_seconds() * 1000.0
+        duration_ms = (datetime.now(timezone.utc) - t0).total_seconds() * 1000.0
 
         result = OrchestratedAdvisory(
             asset_id=context.asset_id,
@@ -190,16 +258,18 @@ class AgentOrchestrator:
             headline=headline,
             risk_score=risk_score,
             risk_tier=risk_tier,
+            trace_id=trace_id,
             context_id=context.context_id,
             agent_names=[a.agent_name for a in advisories],
+            model_statuses={a.agent_name: a.model_status.value for a in advisories},
             orchestration_duration_ms=round(duration_ms, 2),
             providers_used=context.providers_used,
             warnings=warnings + context.warnings,
         )
 
         logger.info(
-            "AgentOrchestrator.run: asset=%s severity=%s safety_critical=%s duration=%.1fms",
-            context.asset_id, overall_severity.value, is_safety_critical, duration_ms,
+            "AgentOrchestrator: asset=%s trace_id=%s severity=%s safety_critical=%s duration=%.1fms",
+            context.asset_id, trace_id, overall_severity.value, is_safety_critical, duration_ms,
         )
         return result
 

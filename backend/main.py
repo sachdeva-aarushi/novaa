@@ -373,25 +373,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             from backend.models.risk import RiskAssessment
             from backend.services.audit_service import get_case
             from backend.agents.response_orchestrator.agent import ResponseOrchestratorAgent
-            from backend.services.notification_service import VoiceNotifier
-            
+            from backend.services.notification_service import EventBusNotifier
+
             # Extract or fallback case_id
             case_id = event.get("case_id")
             if not case_id:
                 case_id = "case-" + event.get("zone_id", "unknown").lower()
                 event["case_id"] = case_id
-                
+
             assessment = RiskAssessment(**event)
             case = get_case(case_id)
             if not case:
                 logger.warning("No case found for %s, skipping orchestration", case_id)
                 return
-            
-            class DummyNotifier:
-                def notify(self, target: str, message: str, case_id: str) -> None:
-                    logger.info("Notify %s for %s: %s", target, case_id, message)
-                    
-            notifier = DummyNotifier()
+
+            notifier = EventBusNotifier(bus)
             orchestrator = ResponseOrchestratorAgent(notifier)
             await orchestrator.handle_assessment(assessment, case)
         except Exception as exc:

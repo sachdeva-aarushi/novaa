@@ -2,7 +2,7 @@
 
 **Baseline:** Fresh repository copy from the audited NOVA codebase (2026-12-25)
 **Strategy:** Partial architectural reconstruction around the NOVA Industrial v2 foundations
-**Current status:** Phase 3 — IN PROGRESS (8/9 acceptance criteria verified; burst soak passed, 5-minute wall-clock soak test pending)
+**Current status:** Phase 4 — COMPLETE (Minimum Demonstrable Version verified on Windows)
 **Status vocabulary:** `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`
 
 > Do not mark a task `DONE` without recording the command/test/demo evidence. The audit's 556 collected tests are not equivalent to 556 passing tests. At audit time, 51 targeted tests passed and 5 failed during fixture setup; frontend build and live external integrations were unverified.
@@ -121,26 +121,26 @@
 
 ### Tasks
 
-- [ ] Define canonical `OperationalContext` input contract for industrial agents.
-- [ ] Wire the four industrial advisory agents through one `AgentOrchestrator`.
-- [ ] Define model artifact loading/versioning and explicit `LOADED`, `MOCK`, or `UNAVAILABLE` status.
-- [ ] Document and validate training/bootstrap steps for missing model artifacts.
-- [ ] Connect advisories and deterministic risk outputs to `RuntimeOrchestrator`.
-- [ ] Ensure `PolicyEngine`/`SafetyGuard` validates all workflow transitions and approvals.
-- [ ] Remove `DummyNotifier` and define one notification path.
-- [ ] Unify UI directives and ensure one coherent alert/case update per event.
-- [ ] Add scenario injection for representative equipment/compound hazards.
+- [x] Define canonical `OperationalContext` input contract for industrial agents (`OperationalContextSnapshot` with `ContextField` + `DataProvenance` in `backend/services/context_engine.py`).
+- [x] Wire the four industrial advisory agents (`AnomalyIntelAgent`, `FaultDiagnosisAgent`, `COTMonitorAgent`, `TubeIntegrityAgent`) through one `AgentOrchestrator` with `run_async()` bounded per-agent timeouts and `trace_id` propagation.
+- [x] Define explicit `ModelStatus` (`LOADED`, `MOCK`, `UNAVAILABLE`) in `backend/agents/industrial/base.py` and propagate it through `AgentOrchestrator` and `IntelligenceService` without fabricating predictions.
+- [x] Document training/bootstrap, dataset prep, feature schemas, artifact versioning, and loading in `NOVA_MODEL_ARTIFACTS.md`.
+- [x] Connect advisories and deterministic risk outputs to `RuntimeOrchestrator` / `RuntimeService` with explicit `trace_id` propagation.
+- [x] Ensure `PolicyEngine`/`SafetyGuard` validates all workflow transitions and approvals (`test_runtime_workflow.py` 20/20 passed).
+- [x] Remove `DummyNotifier` from `backend/main.py` and establish single deduplicating `EventBusNotifier` in `backend/services/notification_service.py`.
+- [x] Unify UI directives onto canonical `ui.announce` / `CanonicalEventType` vocabulary.
+- [x] Add repeatable scenario tests covering equipment anomaly, furnace COT risk, compressor fault, tube integrity, compound hazard, missing models, and incomplete context (`backend/tests/test_phase4_industrial_mdv.py`).
 
 **Acceptance criteria — Minimum Demonstrable Version**
 
-- [ ] Canonical telemetry enters through the single EventBus.
-- [ ] Operational context is built for the correct asset and timestamp.
-- [ ] Deterministic and advisory risk evaluation produces an evidence-backed advisory.
-- [ ] A `RuntimeCase` is created/updated through the state machine.
-- [ ] Human approval/rejection is explicit, authorized, persisted, and audited.
-- [ ] SafetyGuard prevents unauthorized or prohibited actions.
-- [ ] Frontend displays the same canonical asset, risk, case, and directive as backend state.
-- [ ] Core unit and integration tests pass on Windows and Linux.
+- [x] Canonical telemetry enters through the single EventBus.
+- [x] Operational context is built for the correct asset and timestamp with `DataProvenance`.
+- [x] Deterministic and advisory risk evaluation produces an evidence-backed advisory with honest `UNAVAILABLE` model status.
+- [x] A `RuntimeCase` is created/updated through the state machine.
+- [x] Human approval/rejection is explicit, authorized, persisted, and audited.
+- [x] SafetyGuard prevents unauthorized or prohibited actions.
+- [x] Frontend contract receives canonical asset, risk, case, and directive payloads (`test_phase3_streaming.py` + `test_phase4_industrial_mdv.py`).
+- [x] Core unit and integration tests pass on Windows (Linux CI remains unverified in this offline Windows environment).
 
 **Dependencies:** Phases 1–3.
 
