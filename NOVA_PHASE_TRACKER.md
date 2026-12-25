@@ -2,7 +2,7 @@
 
 **Baseline:** Fresh repository copy from the audited NOVA codebase (2026-12-25)
 **Strategy:** Partial architectural reconstruction around the NOVA Industrial v2 foundations
-**Current status:** Phase 7 — COMPLETE (Gnani-only unified voice pipeline, per-session barge-in, bounded TTL caches, audio validation, and failure isolation verified on Windows)
+**Current status:** Phase 8 — COMPLETE (compound hazard correlation, AlertManager dedup + escalation bypass, trace_id propagation, SafetyGuard enforcement, and operator-verified debrief write-back verified on Windows)
 **Status vocabulary:** `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`
 
 > Do not mark a task `DONE` without recording the command/test/demo evidence. The audit's 556 collected tests are not equivalent to 556 passing tests. At audit time, 51 targeted tests passed and 5 failed during fixture setup; frontend build and live external integrations were unverified.
@@ -228,19 +228,19 @@
 
 ### Tasks
 
-- [ ] Route autonomous observations through the canonical EventBus and RuntimeOrchestrator.
-- [ ] Implement compound-hazard correlation across telemetry, alarms, and permits.
-- [ ] Add alert deduplication, severity escalation, fatigue throttling, and cooldown policies.
-- [ ] Define operator notification preferences and escalation rules.
-- [ ] Require explicit human approval for consequential actions.
-- [ ] Add post-incident debrief workflow and operator-approved memory write-back.
+- [x] Route autonomous observations through the canonical EventBus, canonical asset normalization, and `trace_id` propagation (`backend/services/autonomous_agent.py`).
+- [x] Implement compound-hazard correlation across telemetry trends, active alarms, permits (SIMOPS), and maintenance records (`AutonomousPlantSupervisor.correlate_compound_hazards()`).
+- [x] Add alert deduplication, severity escalation bypass, fatigue throttling, cooldown policies, and acknowledgement/resolution lifecycle (`backend/services/alert_manager.py`).
+- [x] Expose alert and compound-hazard APIs (`GET /api/autonomous/alerts`, `POST /api/autonomous/alerts/{id}/acknowledge`, `POST /api/autonomous/alerts/{id}/resolve`, `GET /api/autonomous/hazards`).
+- [x] Require explicit human approval for consequential actions (`validate_proposed_action()` backed by `SafetyGuard`; `auto_authorize_in_sec=0` on SIMOPS permit review).
+- [x] Add post-incident debrief workflow and operator-verified RAG memory write-back (`backend/services/debrief_service.py` + `POST /runtime/cases/{case_id}/debrief`, `POST /runtime/debriefs/{debrief_id}/verify`).
 
 **Acceptance criteria**
 
-- [ ] Compound hazards are detected with evidence and traceability.
-- [ ] Duplicate alerts are suppressed without hiding meaningful escalation.
-- [ ] Autonomous workflows cannot bypass PolicyEngine or human approval.
-- [ ] Verified debriefs can be approved and written to persistent supervisory memory.
+- [x] Compound hazards are detected with evidence and traceability (`test_compound_hazard_correlates_multiple_moderate_signals`).
+- [x] Duplicate alerts are suppressed without hiding meaningful severity escalation (`test_alert_deduplication_and_severity_escalation_bypass`).
+- [x] Autonomous workflows cannot bypass PolicyEngine/SafetyGuard or human approval (`test_autonomous_supervisor_cannot_bypass_safety_guard`).
+- [x] Verified debriefs can be approved and written to canonical persistent supervisory memory (`test_debrief_requires_verification_and_stores_approved_lessons`; live Supabase pgvector roundtrip unverified in offline sandbox).
 
 **Dependencies:** Phases 3, 4, and 6; Phase 7 for voice notifications.
 

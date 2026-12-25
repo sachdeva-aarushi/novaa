@@ -12,6 +12,7 @@ callers degrade honestly instead of polluting vector storage or search results.
 from __future__ import annotations
 
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,9 @@ def _get_model():
     global _model
     if _model is None:
         try:
+            # Avoid broken NumPy-1.x TensorFlow imports in transformers on NumPy 2.x
+            os.environ.setdefault("USE_TF", "0")
+            os.environ.setdefault("TRANSFORMERS_NO_TF", "1")
             from sentence_transformers import SentenceTransformer
 
             logger.info("Loading embedding model %s …", CANONICAL_EMBEDDING_MODEL)

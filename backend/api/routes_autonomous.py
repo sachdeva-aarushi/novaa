@@ -263,3 +263,61 @@ async def tool_set_plant_watch(payload: PlantWatchRequest) -> Dict[str, Any]:
         payload.asset_id, payload.parameter, payload.threshold
     )
     return result
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Phase 8: Managed Alerts & Compound Hazard Correlation Endpoints
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ResolveAlertRequest(BaseModel):
+    actor: str = Field(default="operator")
+    resolution_note: str = Field(default="")
+
+
+class AcknowledgeAlertRequest(BaseModel):
+    actor: str = Field(default="operator")
+
+
+@router.get("/alerts")
+async def list_managed_alerts(
+    status: Optional[str] = None,
+    asset_id: Optional[str] = None,
+    limit: int = 50,
+) -> Dict[str, Any]:
+    """List managed supervisory alerts with deduplication and escalation metadata."""
+    alerts = autonomous_supervisor.alert_manager.list_alerts(
+        status=status, asset_id=asset_id, limit=limit
+    )
+    return {
+        "alerts": [a.model_dump(mode="json") for a in alerts],
+        "metrics": autonomous_supervisor.alert_manager.get_stats(),
+    }
+
+
+@router.post("/alerts/{alert_id}/acknowledge")
+async def acknowledge_managed_alert(alert_id: str, payload: AcknowledgeAlertRequest) -> Dict[str, Any]:
+    """Acknowledge an active or escalated managed alert."""
+    try:
+        alert = autonomous_supervisor.alert_manager.acknowledge(alert_id, actor=payload.actor)
+        return {"success": True, "alert": alert.model_dump(mode="json")}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.post("/alerts/{alert_id}/resolve")
+async def resolve_managed_alert(alert_id: str, payload: ResolveAlertRequest) -> Dict[str, Any]:
+    """Resolve a managed alert with optional operator resolution note."""
+    try:
+        alert = autonomous_supervisor.alert_manager.resolve(
+            alert_id, actor=payload.actor, resolution_note=payload.resolution_note
+        )
+        return {"success": True, "alert": alert.model_dump(mode="json")}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/hazards")
+async def get_compound_hazards() -> Dict[str, Any]:
+    """Evaluate and return currently correlated compound hazards."""
+    hazards = autonomous_supervisor.correlate_compound_hazards()
+    return {"hazards": hazards, "count": len(hazards)}

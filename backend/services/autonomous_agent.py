@@ -26,12 +26,16 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set
 
 from backend.bus.event_bus import bus
-from backend.services.plant_state_service import plant_state_service
+from backend.config_reference_plant import normalize_asset_id
 from backend.models.industrial_domain import RiskTier
+from backend.policy_engine.safety_guard import DirectControlAttemptError, safety_guard
+from backend.services.alert_manager import AlertManager, alert_manager as default_alert_manager
+from backend.services.plant_state_service import plant_state_service
 
 logger = logging.getLogger("nova.autonomous_agent")
 
@@ -136,8 +140,13 @@ class AutonomousPlantSupervisor:
     autonomously and by the AI copilot agent via function-call patterns.
     """
 
-    def __init__(self, check_interval_sec: float = 3.0) -> None:
+    def __init__(
+        self,
+        check_interval_sec: float = 3.0,
+        alert_mgr: Optional[AlertManager] = None,
+    ) -> None:
         self.check_interval_sec = check_interval_sec
+        self.alert_manager: AlertManager = alert_mgr or default_alert_manager
         self._running = False
         self._task: Optional[asyncio.Task[None]] = None
         self._last_alert_time: Dict[str, float] = {}
@@ -186,114 +195,292 @@ class AutonomousPlantSupervisor:
                 logger.error("Error in autonomous supervisor loop: %s", exc)
                 await asyncio.sleep(self.check_interval_sec)
 
+    def correlate_compound_hazards(
+        self,
+        state: Optional[Any] = None,
+        trace_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Correlate moderate signals across telemetry, alarms, permits, and maintenance.
+
+        Returns structured compound hazard records where 2+ independent signals combine
+        into an elevated (HIGH/CRITICAL) operational risk. Never fabricates telemetry.
+        """
+        current = state if state is not None else plant_state_service.get_current_state()
+        trc = trace_id or f"trc_{uuid.uuid4().hex[:12]}"
+
+        # Group signals by canonical asset_id
+        asset_signals: Dict[str, List[Dict[str, Any]]] = {}
+
+        def _add(asset_raw: str, signal_type: str, summary: str, weight: float, detail: Dict[str, Any]) -> None:
+            canon = normalize_asset_id(asset_raw) or (asset_raw or "PLANT")
+            asset_signals.setdefault(canon, []).append({
+                "signal_type": signal_type,
+                "summary": summary,
+                "weight": weight,
+                "detail": detail,
+            })
+
+        # 1. Telemetry drift / elevated readings (individually moderate or high)
+        for _tag, pt in getattr(current, "telemetry", {}).items():
+            param_upper = (pt.parameter or pt.tag or "").upper()
+            val = float(pt.value)
+            if ("TI-201" in param_upper or "COT" in param_upper) and val >= 845.0:
+                weight = 2.0 if val >= 854.0 else 1.2
+                _add(pt.asset_id, "telemetry_cot", f"COT elevated at {val:.1f} {pt.unit or 'C'}", weight, {"tag": pt.tag, "value": val, "unit": pt.unit})
+            elif ("GAS" in param_upper or "LEL" in param_upper or pt.unit == "ppm") and (
+                val >= 120.0 or (pt.unit == "%LEL" and val >= 10.0)
+            ):
+                weight = 2.5 if (val >= 215.0 or (pt.unit == "%LEL" and val >= 15.0)) else 1.3
+                _add(pt.asset_id, "telemetry_gas", f"Gas/LEL reading elevated at {val:.1f} {pt.unit}", weight, {"tag": pt.tag, "value": val, "unit": pt.unit})
+            elif ("VIB" in param_upper or "PRESS" in param_upper) and val >= 4.0 and "VIB" in param_upper:
+                _add(pt.asset_id, "telemetry_vibration", f"Vibration elevated at {val:.1f} {pt.unit}", 1.2, {"tag": pt.tag, "value": val, "unit": pt.unit})
+
+        # 2. Active alarms
+        for alarm in getattr(current, "active_alarms", []):
+            sev = alarm.severity.value if hasattr(alarm.severity, "value") else str(alarm.severity)
+            weight = 2.0 if sev.upper() == "CRITICAL" else 1.2
+            _add(
+                alarm.asset_id,
+                "active_alarm",
+                f"{sev} alarm on {alarm.parameter or alarm.tag} ({alarm.value})",
+                weight,
+                {"alarm_id": alarm.alarm_id, "severity": sev, "value": alarm.value},
+            )
+
+        # 3. Active permits (SIMOPS exposure)
+        active_permits = getattr(current, "active_permits", []) or []
+        for permit in active_permits:
+            p_asset = getattr(permit, "asset_id", None) or (permit.get("asset_id") if isinstance(permit, dict) else None)
+            p_id = getattr(permit, "permit_id", None) or (permit.get("permit_id") if isinstance(permit, dict) else "PERMIT")
+            p_type = getattr(permit, "permit_type", None) or (permit.get("permit_type") if isinstance(permit, dict) else "Work Permit")
+            if p_asset:
+                _add(p_asset, "active_permit", f"Active permit {p_id} ({p_type})", 1.2, {"permit_id": p_id, "permit_type": p_type})
+
+        # 4. Active maintenance records
+        active_maint = getattr(current, "active_maintenance", []) or []
+        for rec in active_maint:
+            m_asset = getattr(rec, "asset_id", None) or (rec.get("asset_id") if isinstance(rec, dict) else None)
+            m_id = getattr(rec, "work_order_id", None) or getattr(rec, "id", None) or (rec.get("work_order_id") if isinstance(rec, dict) else "WO")
+            if m_asset:
+                _add(m_asset, "maintenance", f"Open maintenance {m_id}", 1.0, {"work_order_id": m_id})
+
+        # 5. Cross-asset coupling: if plant-wide permits exist and an asset has >=1 process signal
+        hazards: List[Dict[str, Any]] = []
+        for asset_id, sigs in asset_signals.items():
+            # Require at least 2 distinct signal types for compound hazard correlation
+            sig_types = {s["signal_type"] for s in sigs}
+            effective_sigs = list(sigs)
+            if active_permits and "active_permit" not in sig_types and any(
+                t in sig_types for t in ("telemetry_cot", "telemetry_gas", "active_alarm")
+            ):
+                p0 = active_permits[0]
+                p_id = getattr(p0, "permit_id", None) or (p0.get("permit_id") if isinstance(p0, dict) else "PERMIT")
+                effective_sigs.append({
+                    "signal_type": "simops_permit",
+                    "summary": f"SIMOPS exposure with active permit {p_id}",
+                    "weight": 1.2,
+                    "detail": {"permit_id": p_id},
+                })
+                sig_types.add("simops_permit")
+
+            if len(sig_types) < 2:
+                continue
+
+            score = round(sum(s["weight"] for s in effective_sigs), 2)
+            severity = "CRITICAL" if score >= 3.5 else "HIGH"
+            hazards.append({
+                "hazard_id": f"haz_{asset_id.lower()}_{uuid.uuid4().hex[:6]}",
+                "asset_id": asset_id,
+                "case_id": f"CASE-AUTO-{asset_id}",
+                "trace_id": trc,
+                "severity": severity,
+                "compound_score": score,
+                "signal_types": sorted(sig_types),
+                "evidence": effective_sigs,
+                "summary": (
+                    f"Compound hazard on {asset_id} ({severity}, score={score}): "
+                    + "; ".join(s["summary"] for s in effective_sigs[:4])
+                ),
+            })
+
+        hazards.sort(key=lambda h: h["compound_score"], reverse=True)
+        return hazards
+
+    def validate_proposed_action(self, action_name: str, parameters: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Validate any supervisor-proposed action against deterministic PolicyEngine/SafetyGuard."""
+        try:
+            safety_guard.validate_action(action_name, parameters or {})
+            return {"allowed": True, "requires_human_approval": True, "reason": None}
+        except DirectControlAttemptError as exc:
+            logger.warning("AutonomousPlantSupervisor blocked prohibited action '%s': %s", action_name, exc)
+            return {"allowed": False, "requires_human_approval": True, "reason": str(exc)}
+
+    async def _emit_managed_alert(
+        self,
+        *,
+        asset_id: str,
+        category: str,
+        signal_key: str,
+        severity: str,
+        text: str,
+        case_id: str,
+        trace_id: str,
+        evidence: Optional[List[Dict[str, Any]]] = None,
+    ) -> bool:
+        """Route a candidate alert through AlertManager (dedup + escalation visibility)."""
+        canon_asset = normalize_asset_id(asset_id) or asset_id
+        decision = self.alert_manager.submit(
+            asset_id=canon_asset,
+            category=category,
+            signal_key=signal_key,
+            severity=severity,
+            message=text,
+            case_id=case_id,
+            trace_id=trace_id,
+            evidence=evidence or [],
+        )
+        if not decision.emit or decision.alert is None:
+            return False
+
+        await self._dispatch_voice_alert(
+            text=text,
+            category=category,
+            severity=decision.alert.severity.value,
+            asset_id=canon_asset,
+            case_id=decision.alert.case_id,
+            trace_id=decision.alert.trace_id,
+            alert_id=decision.alert.alert_id,
+            escalated=decision.escalated,
+        )
+        return True
+
     async def _evaluate_and_broadcast(self) -> None:
         now = time.time()
-        # Enforce strict global rate limit: at most 2 to 3 alerts per minute
-        if (now - self._last_global_broadcast_time) < self._min_broadcast_interval_sec:
-            return
-
+        trace_id = f"trc_{uuid.uuid4().hex[:12]}"
         state = plant_state_service.get_current_state()
 
-        # 1. Critical and High Severity Alarms
+        # 0. Compound Hazard Correlation (multiple moderate signals -> elevated risk)
+        compound_hazards = self.correlate_compound_hazards(state=state, trace_id=trace_id)
+        if compound_hazards:
+            top = compound_hazards[0]
+            emitted = await self._emit_managed_alert(
+                asset_id=top["asset_id"],
+                category="COMPOUND_HAZARD",
+                signal_key="compound:" + "+".join(top["signal_types"]),
+                severity=top["severity"],
+                text=top["summary"],
+                case_id=top["case_id"],
+                trace_id=trace_id,
+                evidence=top["evidence"],
+            )
+            if emitted:
+                await self.zoom_to_bay(_asset_to_bay(top["asset_id"]), top["asset_id"])
+                self._last_global_broadcast_time = now
+                self._last_was_critical = (top["severity"] == "CRITICAL")
+                return
+
+        # 1. Critical and High Severity Alarms (AlertManager preserves escalations even inside cooldown)
         for alarm in state.active_alarms:
-            alarm_key = f"alarm:{alarm.asset_id}:{alarm.parameter or alarm.tag}"
-            last_spoken = self._last_alert_time.get(alarm_key, 0.0)
-
-            if (now - last_spoken) >= self._alert_cooldown_sec:
-                alert_text = self._build_alarm_speech(alarm)
-                bay_id = _asset_to_bay(alarm.asset_id)
-
-                # Speak the alert
-                await self._dispatch_voice_alert(
-                    text=alert_text,
-                    category="ALARM",
-                    severity=alarm.severity.value,
-                    asset_id=alarm.asset_id,
-                )
-                # Auto-zoom camera to affected bay
-                await self.zoom_to_bay(bay_id, alarm.asset_id)
-                # Open equipment drawer so card shows bay/equipment state
-                await self.open_equipment_drawer(alarm.asset_id)
-
-                self._last_alert_time[alarm_key] = now
+            canon_asset = normalize_asset_id(alarm.asset_id) or alarm.asset_id
+            signal_key = f"alarm:{alarm.parameter or alarm.tag}"
+            alert_text = self._build_alarm_speech(alarm)
+            emitted = await self._emit_managed_alert(
+                asset_id=canon_asset,
+                category="ALARM",
+                signal_key=signal_key,
+                severity=alarm.severity.value,
+                text=alert_text,
+                case_id=f"CASE-AUTO-{canon_asset}",
+                trace_id=trace_id,
+                evidence=[{"alarm_id": alarm.alarm_id, "parameter": alarm.parameter or alarm.tag, "value": alarm.value}],
+            )
+            if emitted:
+                bay_id = _asset_to_bay(canon_asset)
+                await self.zoom_to_bay(bay_id, canon_asset)
+                await self.open_equipment_drawer(canon_asset)
+                self._last_alert_time[f"alarm:{alarm.asset_id}:{alarm.parameter or alarm.tag}"] = now
                 self._last_global_broadcast_time = now
                 self._last_was_critical = (alarm.severity == RiskTier.CRITICAL)
-                return  # Speak one high-priority alert per cycle
+                return  # Emit one high-priority alert per cycle
 
-        # 2. SIMOPS Conflict Detection — triggers permit review
+        # 2. SIMOPS Conflict Detection — triggers permit review (explicit human approval)
         has_permits = len(state.active_permits) > 0
         has_alarms = len(state.active_alarms) > 0
         if has_permits and has_alarms:
-            simops_key = "simops:active_conflict"
-            if (now - self._last_alert_time.get(simops_key, 0.0)) >= self._alert_cooldown_sec:
-                p = state.active_permits[0]
-                p_id = getattr(p, "permit_id", None) or (p.get("permit_id") if isinstance(p, dict) else "P-2291")
-                p_type = getattr(p, "permit_type", None) or (p.get("permit_type") if isinstance(p, dict) else "Hot Work")
-                p_area = getattr(p, "area", None) or (p.get("area") if isinstance(p, dict) else "Bay 3")
-                p_issued = getattr(p, "issued_by", None) or (p.get("issued_by") if isinstance(p, dict) else "Safety Authority")
-
-                speech = f"Attention: Simultaneous operations hazard active. Permit {p_id} {p_type} ongoing during elevated process alarm."
-                await self._dispatch_voice_alert(
-                    text=speech,
-                    category="SIMOPS",
-                    severity="CRITICAL",
-                    asset_id="Bay3",
-                )
-                # Zoom to SIMOPS area
+            p = state.active_permits[0]
+            p_id = getattr(p, "permit_id", None) or (p.get("permit_id") if isinstance(p, dict) else "P-2291")
+            p_type = getattr(p, "permit_type", None) or (p.get("permit_type") if isinstance(p, dict) else "Hot Work")
+            p_area = getattr(p, "area", None) or (p.get("area") if isinstance(p, dict) else "Bay 3")
+            p_issued = getattr(p, "issued_by", None) or (p.get("issued_by") if isinstance(p, dict) else "Safety Authority")
+            speech = f"Attention: Simultaneous operations hazard active. Permit {p_id} {p_type} ongoing during elevated process alarm."
+            emitted = await self._emit_managed_alert(
+                asset_id="Bay3",
+                category="SIMOPS",
+                signal_key=f"simops:{p_id}",
+                severity="CRITICAL",
+                text=speech,
+                case_id=f"CASE-SIMOPS-{p_id}",
+                trace_id=trace_id,
+                evidence=[{"permit_id": p_id, "permit_type": p_type, "area": p_area, "active_alarms": len(state.active_alarms)}],
+            )
+            if emitted:
                 await self.zoom_to_bay("bay-3", "Bay3")
-                # Trigger permit review floating window
                 await self.trigger_permit_review(
                     permit_id=p_id,
                     permit_type=p_type,
                     area=p_area,
                     issued_by=p_issued,
                     expires_at=datetime.now(timezone.utc).isoformat(),
-                    auto_authorize_in_sec=5,
+                    auto_authorize_in_sec=0,  # Explicit human approval required
                 )
-
-                self._last_alert_time[simops_key] = now
+                self._last_alert_time["simops:active_conflict"] = now
                 self._last_global_broadcast_time = now
                 self._last_was_critical = True
                 return
 
-        # 3. Process Drift Inspection (Furnace COT, Gas elevation, Compressor pressure)
-        for tag, pt in state.telemetry.items():
+        # 3. Process Drift Inspection (Furnace COT, Gas elevation)
+        for _tag, pt in state.telemetry.items():
             param_upper = (pt.parameter or pt.tag or "").upper()
             val = float(pt.value)
+            canon_asset = normalize_asset_id(pt.asset_id) or pt.asset_id
 
-            # Furnace F-201A COT elevation
             if ("TI-201" in param_upper or "COT" in param_upper) and val >= 854.0:
-                cot_key = "cot:elevation"
-                if (now - self._last_alert_time.get(cot_key, 0.0)) >= self._alert_cooldown_sec:
-                    speech = f"Notice: Furnace F-201A coil outlet temperature elevated to {val:.1f} degrees Celsius."
-                    await self._dispatch_voice_alert(
-                        text=speech,
-                        category="PROCESS_DRIFT",
-                        severity="HIGH",
-                        asset_id="F-201A",
-                    )
+                speech = f"Notice: Furnace F-201A coil outlet temperature elevated to {val:.1f} degrees Celsius."
+                emitted = await self._emit_managed_alert(
+                    asset_id="F-201A",
+                    category="PROCESS_DRIFT",
+                    signal_key="cot:elevation",
+                    severity="CRITICAL" if val >= 870.0 else "HIGH",
+                    text=speech,
+                    case_id="CASE-AUTO-F-201A",
+                    trace_id=trace_id,
+                    evidence=[{"tag": pt.tag, "value": val, "unit": pt.unit}],
+                )
+                if emitted:
                     await self.zoom_to_bay("bay-2", "F-201A")
                     await self.open_equipment_drawer("F-201A")
-                    self._last_alert_time[cot_key] = now
+                    self._last_alert_time["cot:elevation"] = now
                     self._last_global_broadcast_time = now
-                    self._last_was_critical = False
+                    self._last_was_critical = val >= 870.0
                     return
 
-            # Toxic/Flammable Gas Spike
             if ("GAS" in param_upper or "LEL" in param_upper or pt.unit == "ppm") and (val >= 215.0 or (pt.unit == "%LEL" and val >= 15.0)):
-                gas_key = f"gas:{pt.asset_id}"
-                if (now - self._last_alert_time.get(gas_key, 0.0)) >= self._alert_cooldown_sec:
-                    speech = f"Warning: Combustible gas elevation on {pt.asset_id} at {val:.1f} {pt.unit}."
-                    await self._dispatch_voice_alert(
-                        text=speech,
-                        category="GAS_LEAK",
-                        severity="CRITICAL",
-                        asset_id=pt.asset_id,
-                    )
-                    bay = _asset_to_bay(pt.asset_id)
-                    await self.zoom_to_bay(bay, pt.asset_id)
-                    await self.open_equipment_drawer(pt.asset_id)
-                    self._last_alert_time[gas_key] = now
+                speech = f"Warning: Combustible gas elevation on {canon_asset} at {val:.1f} {pt.unit}."
+                emitted = await self._emit_managed_alert(
+                    asset_id=canon_asset,
+                    category="GAS_LEAK",
+                    signal_key=f"gas:{canon_asset}",
+                    severity="CRITICAL",
+                    text=speech,
+                    case_id=f"CASE-AUTO-{canon_asset}",
+                    trace_id=trace_id,
+                    evidence=[{"tag": pt.tag, "value": val, "unit": pt.unit}],
+                )
+                if emitted:
+                    bay = _asset_to_bay(canon_asset)
+                    await self.zoom_to_bay(bay, canon_asset)
+                    await self.open_equipment_drawer(canon_asset)
+                    self._last_alert_time[f"gas:{pt.asset_id}"] = now
                     self._last_global_broadcast_time = now
                     self._last_was_critical = True
                     return
@@ -303,24 +490,26 @@ class AutonomousPlantSupervisor:
             asset_id = watch.get("asset_id", "")
             param = watch.get("parameter", "")
             threshold = watch.get("threshold", 0.0)
-            # Find matching telemetry
             for _tag, pt in state.telemetry.items():
                 if pt.asset_id == asset_id and param.lower() in (pt.parameter or "").lower():
                     val = float(pt.value)
                     if val >= threshold:
-                        watch_alert_key = f"watch:{watch_key}"
-                        if (now - self._last_alert_time.get(watch_alert_key, 0.0)) >= self._alert_cooldown_sec:
-                            speech = f"Plant watch alert: {asset_id} {param} has reached {val:.1f}, exceeding your set threshold of {threshold:.1f}."
-                            await self._dispatch_voice_alert(
-                                text=speech,
-                                category="PLANT_WATCH",
-                                severity="HIGH",
-                                asset_id=asset_id,
-                            )
+                        speech = f"Plant watch alert: {asset_id} {param} has reached {val:.1f}, exceeding your set threshold of {threshold:.1f}."
+                        emitted = await self._emit_managed_alert(
+                            asset_id=asset_id,
+                            category="PLANT_WATCH",
+                            signal_key=f"watch:{watch_key}",
+                            severity="HIGH",
+                            text=speech,
+                            case_id=f"CASE-WATCH-{asset_id}",
+                            trace_id=trace_id,
+                            evidence=[{"parameter": param, "value": val, "threshold": threshold}],
+                        )
+                        if emitted:
                             bay = _asset_to_bay(asset_id)
                             await self.zoom_to_bay(bay, asset_id)
                             await self.open_equipment_drawer(asset_id)
-                            self._last_alert_time[watch_alert_key] = now
+                            self._last_alert_time[f"watch:{watch_key}"] = now
                             self._last_global_broadcast_time = now
                             return
 
@@ -583,11 +772,20 @@ class AutonomousPlantSupervisor:
         category: str,
         severity: str,
         asset_id: str,
+        case_id: str = "global",
+        trace_id: Optional[str] = None,
+        alert_id: Optional[str] = None,
+        escalated: bool = False,
     ) -> None:
-        """Send spoken alert across EventBus, WebSockets, and log history."""
+        """Send spoken alert across EventBus, WebSockets, and log history with trace_id."""
         now_iso = datetime.now(timezone.utc).isoformat()
+        resolved_trace = trace_id or f"trc_{uuid.uuid4().hex[:12]}"
         entry = {
-            "id": f"ann_{int(time.time()*1000)}",
+            "id": alert_id or f"ann_{int(time.time()*1000)}",
+            "alert_id": alert_id,
+            "case_id": case_id,
+            "trace_id": resolved_trace,
+            "escalated": escalated,
             "timestamp": now_iso,
             "text": text,
             "category": category,
@@ -598,15 +796,25 @@ class AutonomousPlantSupervisor:
         if len(self._announcements_log) > self._max_log_entries:
             self._announcements_log.pop()
 
-        logger.info("🔊 [AUTONOMOUS NOVA SPOKEN ALERT] %s: %s", severity, text)
+        logger.info(
+            "🔊 [AUTONOMOUS NOVA ALERT] %s (case=%s trace=%s escalated=%s): %s",
+            severity,
+            case_id,
+            resolved_trace,
+            escalated,
+            text,
+        )
 
-        # 1. Publish to EventBus for audio synthesis
+        # 1. Publish to EventBus for unified voice gateway, dashboard, and copilot subscribers
         try:
             await bus.publish("voice.speak", {
                 "text": text,
-                "case_id": "global",
+                "case_id": case_id,
+                "trace_id": resolved_trace,
+                "alert_id": alert_id,
                 "priority": severity.lower(),
                 "category": category,
+                "escalated": escalated,
             })
         except Exception as e:
             logger.warning("Failed to publish voice.speak on EventBus: %s", e)
@@ -616,6 +824,8 @@ class AutonomousPlantSupervisor:
             from backend.api.ws_session import manager
             await manager.broadcast_all({
                 "type": "voice.alert",
+                "trace_id": resolved_trace,
+                "case_id": case_id,
                 "payload": entry,
                 "ts": now_iso,
             })
@@ -623,7 +833,7 @@ class AutonomousPlantSupervisor:
             logger.debug("Failed to broadcast voice.alert: %s", e)
 
     def get_status(self) -> Dict[str, Any]:
-        """Return status and recent voice announcements."""
+        """Return status, alert metrics, and recent voice announcements."""
         return {
             "status": "ONLINE" if self._running else "OFFLINE",
             "enabled": self.enabled,
@@ -632,6 +842,7 @@ class AutonomousPlantSupervisor:
             "recent_announcements": list(self._announcements_log[:10]),
             "active_watches": list(self._plant_watches.values()),
             "available_tools": [t["name"] for t in NOVA_TOOLS],
+            "alert_metrics": self.alert_manager.get_stats(),
         }
 
     def get_tools(self) -> List[Dict[str, Any]]:

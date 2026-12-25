@@ -222,3 +222,78 @@ async def get_audit(case_id: str) -> List[Dict[str, Any]]:
     """Retrieve raw audit trail entries for a case from existing audit infrastructure."""
     entries = get_case_audit_trail(case_id)
     return [e.model_dump() if hasattr(e, "model_dump") else dict(e) for e in entries]
+
+
+# ---------------------------------------------------------------------------
+# Phase 8: Post-Incident Debrief & Verified Lesson Write-Back Endpoints
+# ---------------------------------------------------------------------------
+
+class CreateDebriefRequest(BaseModel):
+    operator_findings: str = Field(..., min_length=1)
+    proposed_lessons: List[str] = Field(default_factory=list)
+    proposed_risk_patterns: List[str] = Field(default_factory=list)
+    advisories_summary: List[str] = Field(default_factory=list)
+    trace_id: Optional[str] = None
+    actor: str = Field(default="operator")
+
+
+class VerifyDebriefRequest(BaseModel):
+    verified_by: str = Field(..., min_length=1)
+    approve: bool = Field(default=True)
+    approved_lessons: Optional[List[str]] = None
+    approved_risk_patterns: Optional[List[str]] = None
+    verification_notes: str = Field(default="")
+
+
+@router.post("/cases/{case_id}/debrief")
+async def create_case_debrief(case_id: str, req: CreateDebriefRequest) -> Dict[str, Any]:
+    """Create an unverified post-incident debrief draft from a runtime case."""
+    from backend.services.debrief_service import debrief_service
+
+    case = runtime_service.get_runtime_case(case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail=f"Runtime case '{case_id}' not found.")
+    try:
+        draft = debrief_service.create_draft(
+            case_id=case_id,
+            equipment_id=case.equipment_id,
+            operator_findings=req.operator_findings,
+            resolution_summary=case.resolution_summary or "",
+            proposed_lessons=req.proposed_lessons,
+            proposed_risk_patterns=req.proposed_risk_patterns,
+            advisories_summary=req.advisories_summary,
+            trace_id=req.trace_id,
+            actor=req.actor,
+        )
+        return draft.model_dump(mode="json")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/debriefs/{debrief_id}/verify")
+async def verify_case_debrief(debrief_id: str, req: VerifyDebriefRequest) -> Dict[str, Any]:
+    """Explicitly verify (or reject) a debrief and persist approved lessons to RAG memory."""
+    from backend.services.debrief_service import debrief_service
+
+    try:
+        result = await debrief_service.verify_and_store(
+            debrief_id,
+            verified_by=req.verified_by,
+            approve=req.approve,
+            approved_lessons=req.approved_lessons,
+            approved_risk_patterns=req.approved_risk_patterns,
+            verification_notes=req.verification_notes,
+        )
+        return result.model_dump(mode="json")
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+
+
+@router.get("/debriefs")
+async def list_case_debriefs(case_id: Optional[str] = Query(default=None)) -> List[Dict[str, Any]]:
+    """List post-incident debrief drafts and verified records."""
+    from backend.services.debrief_service import debrief_service
+
+    return [d.model_dump(mode="json") for d in debrief_service.list_debriefs(case_id=case_id)]
