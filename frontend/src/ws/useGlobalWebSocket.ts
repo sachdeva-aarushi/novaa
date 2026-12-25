@@ -11,9 +11,17 @@ import { useRealtimeStore } from '../stores/useRealtimeStore'
 
 export function useGlobalWebSocket(sessionId = 'global-ops'): void {
   const handleWsMessage = useRealtimeStore((s) => s.handleWsMessage)
+  const fetchLivePlantData = useRealtimeStore((s) => s.fetchLivePlantData)
   const socketRef = useRef<CaseWebSocket | null>(null)
 
   useEffect(() => {
+    // Immediate hydration + continuous 3s live sync so UI stays synchronized
+    // with the backend simulator stream even across reconnects.
+    fetchLivePlantData()
+    const syncTimer = window.setInterval(() => {
+      fetchLivePlantData()
+    }, 3000)
+
     const socket = new CaseWebSocket(sessionId)
     socketRef.current = socket
 
@@ -33,8 +41,9 @@ export function useGlobalWebSocket(sessionId = 'global-ops'): void {
     socket.connect()
 
     return () => {
+      window.clearInterval(syncTimer)
       socket.disconnect()
       socketRef.current = null
     }
-  }, [sessionId, handleWsMessage])
+  }, [sessionId, handleWsMessage, fetchLivePlantData])
 }

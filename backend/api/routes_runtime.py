@@ -82,22 +82,60 @@ async def list_cases(
     try:
         cases = runtime_service.list_runtime_cases(state=state)
         if not cases and state is None:
-            from backend.operational_context.models import OperationalCase
-            from backend.runtime.models import CasePriority
+            from backend.operational_context.models import (
+                CasePriority as OpCasePriority,
+                OperationalCase,
+                RiskIndicator,
+            )
+            from backend.services.plant_state_service import plant_state_service
+
+            plant_state = plant_state_service.get_current_state()
+            live_indicators: List[RiskIndicator] = []
+            primary_asset = "F-201A"
+
+            for alarm in plant_state.active_alarms[:5]:
+                primary_asset = alarm.asset_id or primary_asset
+                sev_raw = (
+                    alarm.severity.value
+                    if hasattr(alarm.severity, "value")
+                    else str(alarm.severity)
+                ).upper()
+                try:
+                    sev_enum = OpCasePriority(sev_raw)
+                except ValueError:
+                    sev_enum = OpCasePriority.MEDIUM
+                live_indicators.append(
+                    RiskIndicator(
+                        name=f"alarm_{alarm.parameter or alarm.alarm_id}",
+                        value=alarm.value if alarm.value is not None else True,
+                        source=f"Alarm {alarm.alarm_id}",
+                        severity=sev_enum,
+                        description=alarm.message or f"Active alarm on {alarm.asset_id}",
+                    )
+                )
+
+            priority = (
+                OpCasePriority.CRITICAL
+                if any(i.severity == OpCasePriority.CRITICAL for i in live_indicators)
+                else (OpCasePriority.HIGH if live_indicators else OpCasePriority.INFO)
+            )
+            summary = (
+                f"{len(plant_state.active_alarms)} active alarm(s) derived from live simulated plant telemetry."
+                if plant_state.active_alarms
+                else "Baseline operational monitoring case derived from live simulated plant state."
+            )
+
             default_case = OperationalCase(
-                case_id="CASE-2026-F201A-01",
-                equipment_id="F-201A",
-                equipment_type="furnace",
-                unit_area="UNIT-CRACK-01",
-                title="Pyrolysis Furnace Thermal Overload & Compressor Risk",
-                summary="Elevated tube skin temperatures detected on Pass 4 of Cracker Furnace F-201A with associated acoustic vibration signatures.",
-                priority=CasePriority.HIGH,
-                risk_indicators=[
-                    {"name": "tube_temperature", "value": 1064.2, "status": "CRITICAL", "unit": "°C"},
-                    {"name": "pass_4_dp", "value": 3.8, "status": "ELEVATED", "unit": "bar"},
-                    {"name": "burner_acoustic", "value": 5.6, "status": "WARNING", "unit": "mm/s"},
-                ],
-                safety_context={"interlock_margin": "19.2°C to safety shutdown", "simops": "Hot work permit active in adjacent Bay 3"},
+                case_id=f"CASE-LIVE-{primary_asset}",
+                equipment_id=primary_asset,
+                equipment_type="furnace" if "F-" in primary_asset else "process_equipment",
+                unit_area=plant_state.unit_id or "UNIT-CRACK-01",
+                title=f"Live Operational Supervision — {primary_asset}",
+                summary=summary,
+                priority=priority,
+                overall_state=plant_state.operating_mode.value,
+                risk_indicators=live_indicators,
+                safety_context=[],
             )
             runtime_service.register_case(default_case)
             cases = runtime_service.list_runtime_cases()
