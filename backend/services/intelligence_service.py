@@ -48,6 +48,7 @@ class IntelligenceResult(BaseModel):
     model_config = {"arbitrary_types_allowed": True}
 
     run_id: str = Field(default_factory=lambda: f"run_{uuid.uuid4().hex[:12]}")
+    trace_id: str = Field(default_factory=lambda: f"trc_{uuid.uuid4().hex[:12]}")
     asset_id: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     success: bool = True
@@ -68,6 +69,7 @@ class IntelligenceResult(BaseModel):
         """Serialize to API-safe dict (excludes large ML evidence arrays by default)."""
         out: Dict[str, Any] = {
             "run_id": self.run_id,
+            "trace_id": self.trace_id,
             "asset_id": self.asset_id,
             "timestamp": self.timestamp.isoformat(),
             "success": self.success,
@@ -97,6 +99,9 @@ class IntelligenceResult(BaseModel):
                     {
                         "agent": a.agent_name,
                         "severity": a.severity.value,
+                        "model_status": a.model_status.value,
+                        "confidence": a.confidence,
+                        "trace_id": a.trace_id,
                         "headline": a.headline,
                         "key_findings": a.key_findings,
                         "recommendations": a.recommendations,
@@ -166,6 +171,7 @@ class IntelligenceService:
         query_hint: Optional[str] = None,
         include_knowledge: bool = True,
         include_history: bool = True,
+        trace_id: Optional[str] = None,
     ) -> IntelligenceResult:
         """
         Execute the complete intelligence pipeline for the given asset.
@@ -181,9 +187,10 @@ class IntelligenceService:
             IntelligenceResult with context, risk, and advisory.
         """
         run_id = f"run_{uuid.uuid4().hex[:12]}"
+        resolved_trace_id = trace_id or f"trc_{uuid.uuid4().hex[:12]}"
         t0 = datetime.now(timezone.utc)
 
-        logger.info("IntelligenceService.run: run_id=%s asset=%s", run_id, asset_id)
+        logger.info("IntelligenceService.run: run_id=%s trace_id=%s asset=%s", run_id, resolved_trace_id, asset_id)
 
         # ── Stage 1: Context Assembly ──────────────────────────────────────
         t_ctx_start = datetime.now(timezone.utc)
@@ -222,7 +229,7 @@ class IntelligenceService:
         t_agent_start = datetime.now(timezone.utc)
         advisory: Optional[OrchestratedAdvisory] = None
         try:
-            advisory = self.orchestrator.run(context, risk_assessment)
+            advisory = self.orchestrator.run(context, risk_assessment, trace_id=resolved_trace_id)
         except Exception as exc:
             logger.error("AgentOrchestrator failed for %s: %s", asset_id, exc, exc_info=True)
             # Non-fatal: return partial result
@@ -237,6 +244,7 @@ class IntelligenceService:
 
         return IntelligenceResult(
             run_id=run_id,
+            trace_id=resolved_trace_id,
             asset_id=asset_id,
             success=True,
             context=context,

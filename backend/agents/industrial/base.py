@@ -23,6 +23,13 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
+class ModelStatus(str, Enum):
+    """Explicit ML model availability status — never report mock/missing as LOADED."""
+    LOADED = "LOADED"
+    MOCK = "MOCK"
+    UNAVAILABLE = "UNAVAILABLE"
+
+
 class AgentSeverity(str, Enum):
     """Advisory severity level — for human triage and display prioritization."""
     NORMAL = "NORMAL"       # No actionable concern — informational
@@ -73,6 +80,20 @@ class AgentAdvisory(BaseModel):
     context_id: Optional[str] = None
     risk_score: Optional[float] = None
     model_sources: List[str] = Field(default_factory=list)
+    model_status: ModelStatus = Field(
+        default=ModelStatus.UNAVAILABLE,
+        description="Explicit artifact availability status: LOADED, MOCK, or UNAVAILABLE",
+    )
+    confidence: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Normalized advisory confidence [0, 1] when supported by evidence/model",
+    )
+    trace_id: Optional[str] = Field(
+        default=None,
+        description="End-to-end correlation trace ID propagated from EventBus/caller",
+    )
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     is_safety_critical: bool = False
     provenance: Dict[str, Any] = Field(default_factory=dict)

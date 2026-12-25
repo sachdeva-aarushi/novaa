@@ -6,8 +6,11 @@ Injects voice notification through the VoiceNotifier Protocol.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import Protocol
+import time
+from collections import OrderedDict
+from typing import Any, Protocol
 
 from backend.models.case import Case
 from backend.policy_engine.authorization import required_authorization
@@ -24,6 +27,65 @@ class VoiceNotifier(Protocol):
     def notify(self, target: str, message: str, case_id: str) -> None:
         """Send a voice notification to target role."""
         ...
+
+
+class EventBusNotifier:
+    """Authoritative single notification path publishing through the EventBus.
+
+    Replaces ad-hoc/dummy notifiers. Deduplicates identical notifications within
+    a bounded cooldown window so one event never produces conflicting duplicate alerts.
+    """
+
+    def __init__(
+        self,
+        event_bus: Any,
+        cooldown_seconds: float = 30.0,
+        max_entries: int = 500,
+    ) -> None:
+        self._bus = event_bus
+        self._cooldown_seconds = cooldown_seconds
+        self._max_entries = max_entries
+        self._recent: OrderedDict[tuple[str, str, str], float] = OrderedDict()
+        self.sent_count = 0
+        self.suppressed_count = 0
+
+    def _is_suppressed(self, key: tuple[str, str, str], now: float) -> bool:
+        prev = self._recent.get(key)
+        if prev is not None and (now - prev) < self._cooldown_seconds:
+            return True
+        self._recent[key] = now
+        self._recent.move_to_end(key)
+        while len(self._recent) > self._max_entries:
+            self._recent.popitem(last=False)
+        return False
+
+    def notify(self, target: str, message: str, case_id: str) -> None:
+        """Publish a deduplicated notification directive onto the EventBus."""
+        now = time.monotonic()
+        key = (case_id, target, message)
+        if self._is_suppressed(key, now):
+            self.suppressed_count += 1
+            logger.debug("EventBusNotifier suppressed duplicate alert for case=%s target=%s", case_id, target)
+            return
+
+        self.sent_count += 1
+        logger.info("EventBusNotifier dispatch target=%s case=%s", target, case_id)
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(
+                self._bus.publish(
+                    "ui.directive",
+                    {
+                        "type": "ui.announce",
+                        "case_id": case_id,
+                        "payload": {"target": target, "text": message, "case_id": case_id},
+                    },
+                ),
+                name=f"notify_{case_id}",
+            )
+        except RuntimeError:
+            # No running event loop (e.g., synchronous unit test context)
+            logger.debug("EventBusNotifier: no running loop for async publish (case=%s)", case_id)
 
 
 def notify_for_tier(
