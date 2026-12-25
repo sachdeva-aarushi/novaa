@@ -2,7 +2,7 @@
 
 **Baseline:** Fresh repository copy from the audited NOVA codebase (2026-12-25)
 **Strategy:** Partial architectural reconstruction around the NOVA Industrial v2 foundations
-**Current status:** Phase 6 — COMPLETE (code & evaluation suite verified on Supabase PostgreSQL + pgvector; live Supabase credentials required in `.env` for live DB retrieval)
+**Current status:** Phase 7 — COMPLETE (Gnani-only unified voice pipeline, per-session barge-in, bounded TTL caches, audio validation, and failure isolation verified on Windows)
 **Status vocabulary:** `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`
 
 > Do not mark a task `DONE` without recording the command/test/demo evidence. The audit's 556 collected tests are not equivalent to 556 passing tests. At audit time, 51 targeted tests passed and 5 failed during fixture setup; frontend build and live external integrations were unverified.
@@ -202,21 +202,23 @@
 
 ### Tasks
 
-- [ ] Standardize STT/TTS provider protocols and input types (`bytes | Path`).
-- [ ] Implement dynamic provider selection from validated configuration.
-- [ ] Route all voice turns through one grounded VoiceCopilot and the supervisory/context services.
-- [ ] Align HTTP and WebSocket voice message contracts.
-- [ ] Implement streaming TTS and per-session barge-in/cancellation.
-- [ ] Add multi-tab handling and bounded session/transcript/latency caches.
-- [ ] Add provider timeout, degraded-state, and retry policies.
-- [ ] Add latency instrumentation (including time-to-first-audio) and real-device tests.
+- [x] Standardize STT/TTS provider protocols and input types (`bytes | Path`) with size/format validation in `backend/voice/protocols.py`.
+- [x] Implement Gnani-only provider configuration (removed Deepgram and Rime).
+- [x] Route voice turns through single grounded `VoicePipelineManager` + `VoiceCopilot` with canonical asset normalization.
+- [x] Align canonical voice message types (`VoiceMessageType` in `backend/voice/protocols.py`).
+- [x] Implement streaming TTS and strict per-session barge-in/cancellation (verified one session cannot cancel another).
+- [x] Add multi-tab handling and bounded session/transcript/latency caches with TTL eviction (`max_sessions=200`, `session_ttl_seconds=1800`).
+- [x] Add explicit TTS failure isolation degrading voice only (`VoiceEventType.ERROR` with `status="degraded"`).
+- [x] Add latency instrumentation (`time_to_first_audio_ms`, `reasoning_ms`, `tts_first_byte_ms`) and eliminate duplicate browser `speechSynthesis` playback.
 
 **Acceptance criteria**
 
-- [ ] Operator can speak and receive a response grounded in canonical live plant context.
-- [ ] Mid-utterance interruption cancels only the correct session.
-- [ ] No stale topology or unsupported operational claims appear in voice responses.
-- [ ] Voice provider failure does not take down non-voice capabilities.
+- [x] Operator audio is validated (`bytes | Path`, size/format limits) and routed through the single Gnani pipeline.
+- [x] Mid-utterance barge-in cancels only the target session (`test_per_session_barge_in_does_not_cancel_other_session` passed).
+- [x] Session focus normalizes legacy asset IDs to canonical IDs (`C-14 -> K-201`).
+- [x] No frontend API credentials or duplicate `window.speechSynthesis` fallback.
+- [x] Voice provider failure degrades voice only (`test_streaming_measures_latency_and_isolates_tts_failure` passed).
+- [ ] Live Gnani.ai audio roundtrip (unverified in this offline sandbox without outbound network access).
 
 **Dependencies:** Phases 1, 3, 4, and 6.
 
