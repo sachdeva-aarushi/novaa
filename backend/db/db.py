@@ -344,10 +344,18 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 
 
 def _list_migration_files() -> list[Path]:
-    """Return sorted SQL migration files from ``backend/db/migrations``."""
+    """Return sorted SQLite-compatible SQL migration files from ``backend/db/migrations``.
+
+    PostgreSQL-specific migrations (such as ``002_pgvector_memory.sql``) are applied
+    by ``backend/db/postgres_db.py`` and skipped for SQLite.
+    """
     if not MIGRATIONS_DIR.exists():
         return []
-    return sorted(p for p in MIGRATIONS_DIR.glob("*.sql") if p.is_file())
+    return sorted(
+        p
+        for p in MIGRATIONS_DIR.glob("*.sql")
+        if p.is_file() and "pgvector" not in p.name.lower()
+    )
 
 
 async def run_migrations(db_path: str | None = None) -> list[str]:

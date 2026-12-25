@@ -58,13 +58,16 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-1.5-flash"
 
-    # ── Embeddings & Reranking ─────────────────────────────────────────────
+    # ── Embeddings & Reranking (pgvector) ──────────────────────────────────
+    VECTOR_STORE_PROVIDER: Literal["supabase"] = "supabase"
+    VECTOR_DIMENSIONS: int = 384
     EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
     RERANKER_MODEL: str = "BAAI/bge-reranker-base"
 
-    # ── ASR & STT ───────────────────────────────────────────────────────────
+    # ── ASR & STT / TTS (Gnani.ai Only) ────────────────────────────────────
     ASR_MODEL: str = "small.en"
-    STT_PROVIDER: str = "gnani"
+    STT_PROVIDER: Literal["gnani"] = "gnani"
+    TTS_PROVIDER: Literal["gnani"] = "gnani"
     GNANI_API_KEY: str = ""
     GNANI_TTS_VOICE: str = "Kaveri"
     GNANI_TTS_MODEL: str = "timbre-v2.5"
@@ -72,28 +75,18 @@ class Settings(BaseSettings):
     GNANI_LANGUAGE: str = "en-IN"
     GNANI_API_BASE_URL: str = "https://api.vachana.ai"
 
-    DEEPGRAM_API_KEY: str = ""
-    DEEPGRAM_MODEL: str = "nova-2"
-    DEEPGRAM_LANGUAGE: str = "en"
-    DEEPGRAM_API_BASE_URL: str = "https://api.deepgram.com"
-
-    # ── TTS (voice synthesis) ──────────────────────────────────────────────
-    TTS_PROVIDER: str = "gnani"
-    RIME_API_KEY: str = ""
-    RIME_MODEL_LIVE: str = "mist-v3"
-    RIME_MODEL_DEBRIEF: str = "coda"
-    RIME_SPEAKER: str = "astra"
-    RIME_API_BASE_URL: str = "https://users.rime.ai"
-
-    # ── Qdrant ─────────────────────────────────────────────────────────────
-    QDRANT_URL: str = "http://localhost:6333"
-    QDRANT_API_KEY: str = ""
-    QDRANT_COLLECTION_PREFIX: str = "vigil_"
-
-    # ── Databases ──────────────────────────────────────────────────────────
-    SQLITE_DB_PATH: str = "./backend/vigil.db"
-    POSTGRES_URL: str = ""
+    # ── Supabase / PostgreSQL (primary persistent DB + pgvector) ───────────
+    SUPABASE_URL: str = ""
+    SUPABASE_PUBLISHABLE_KEY: str = ""
+    SUPABASE_SECRET_KEY: str = ""
     DATABASE_URL: str = ""
+    POSTGRES_URL: str = ""
+    DATABASE_POOL_SIZE: int = 5
+    DATABASE_MAX_OVERFLOW: int = 5
+    DATABASE_SSL_MODE: str = "require"
+
+    # Legacy SQLite fallback (local dev / isolated unit tests only)
+    SQLITE_DB_PATH: str = "./backend/vigil.db"
 
     # ── Data simulator ─────────────────────────────────────────────────────
     SIMULATOR_ENABLED: bool = True
@@ -205,10 +198,8 @@ class Settings(BaseSettings):
             "nvidia": bool(self.NVIDIA_API_KEY or self.LLM_API_KEY),
             "openai": bool(self.LLM_API_KEY),
             "anthropic": bool(self.LLM_API_KEY),
-            "qdrant_api_key": bool(self.QDRANT_API_KEY),
-            "deepgram": bool(self.DEEPGRAM_API_KEY),
+            "supabase": bool(self.SUPABASE_URL and self.get_postgres_url()),
             "gnani": bool(self.GNANI_API_KEY),
-            "rime": bool(self.RIME_API_KEY),
         }
 
 

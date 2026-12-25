@@ -1,10 +1,10 @@
-"""backend.voice package — NOVA Voice Copilot Layer.
+"""backend.voice package — NOVA Unified Voice Layer (Gnani.ai Only).
 
 Exports:
-- Legacy ASR (faster-whisper) and Rime TTS clients
+- GnaniSTTClient / GnaniTTSClient (canonical speech provider)
+- Local ASR energy check helper
 - VoiceCopilot intelligence engine
 - VoicePipelineManager streaming orchestrator
-- DeepgramSTTClient with local fallback
 - Voice data contracts (models, events, sessions)
 """
 
@@ -15,7 +15,15 @@ from backend.voice.asr_client import (
     transcribe_utterance,
 )
 from backend.voice.copilot import VoiceCopilot
-from backend.voice.deepgram_client import DeepgramSTTClient, StreamingTranscriptDebouncer
+from backend.voice.gnani_client import (
+    GnaniClientError,
+    GnaniSTTClient,
+    GnaniTTSClient,
+    cancel_synthesis,
+    get_gnani_stt,
+    get_gnani_tts,
+    synthesize_stream,
+)
 from backend.voice.models import (
     TranscriptSegment,
     VoiceEventType,
@@ -23,45 +31,22 @@ from backend.voice.models import (
     VoiceSessionContext,
     VoiceStreamEvent,
 )
-from backend.voice.gnani_client import (
-    GnaniClientError,
-    GnaniSTTClient,
-    GnaniTTSClient,
-    get_gnani_stt,
-    get_gnani_tts,
-)
 from backend.voice.pipeline import VoicePipelineManager
-from backend.voice.rime_client import (
-    AUDIO_FORMAT,
-    RimeClientError,
-    cancel_synthesis,
-    health_check,
-    synthesize_debrief,
-    synthesize_stream,
-)
 
 __all__ = [
-    # Gnani (Sponsor) STT & TTS
+    # Gnani (Single Speech Provider) STT & TTS
     "GnaniClientError",
     "GnaniTTSClient",
     "GnaniSTTClient",
     "get_gnani_tts",
     "get_gnani_stt",
-    # Legacy ASR
+    "cancel_synthesis",
+    "synthesize_stream",
+    # Local VAD / ASR helper
     "get_model",
     "has_speech_energy",
     "transcribe_stream",
     "transcribe_utterance",
-    # Rime TTS
-    "AUDIO_FORMAT",
-    "RimeClientError",
-    "cancel_synthesis",
-    "health_check",
-    "synthesize_debrief",
-    "synthesize_stream",
-    # Deepgram STT
-    "DeepgramSTTClient",
-    "StreamingTranscriptDebouncer",
     # Data Contracts
     "TranscriptSegment",
     "VoiceEventType",

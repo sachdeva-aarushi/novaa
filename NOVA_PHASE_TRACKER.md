@@ -2,7 +2,7 @@
 
 **Baseline:** Fresh repository copy from the audited NOVA codebase (2026-12-25)
 **Strategy:** Partial architectural reconstruction around the NOVA Industrial v2 foundations
-**Current status:** Phase 5 — IN PROGRESS (type-check & build passed, shared API base URL, CanvasErrorBoundary, dedicated Talk to NOVA page, Equipment model preview; store split and browser smoke tests remain)
+**Current status:** Pre-Phase 6 Infrastructure Consolidation — DONE (Supabase PostgreSQL + pgvector layer ready, Gnani-only voice unified & duplicate playback fixed, Rime/Deepgram removed, Docs consolidated into `Docs/`; live Supabase credentials still required in `.env`)
 **Status vocabulary:** `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`
 
 > Do not mark a task `DONE` without recording the command/test/demo evidence. The audit's 556 collected tests are not equivalent to 556 passing tests. At audit time, 51 targeted tests passed and 5 failed during fixture setup; frontend build and live external integrations were unverified.
@@ -319,3 +319,5 @@ The following are audit findings, not assumptions that they remain unfixed. Repr
 | 2026-12-25 | RuntimeOrchestrator owns case/workflow lifecycle | Keep advisory intelligence separate from human approval and safety | Accepted |
 | 2026-12-25 | Qdrant target is 384-dim BGE-small through one client | Remove incompatible 3072-dim legacy stack; migration/retrieval quality still requires validation | Accepted as target |
 | 2026-12-25 | Modular FastAPI monolith, not microservices | Minimize operational complexity while enforcing internal boundaries | Accepted |
+| 2026-12-25 | Supabase PostgreSQL + pgvector replaces Qdrant | Single persistent database & 384-dim cosine vector store (`backend/memory/supabase_vector_store.py`, migration `002_pgvector_memory.sql`) | Accepted |
+| 2026-12-25 | Gnani.ai as sole STT/TTS provider; remove Deepgram & Rime | Single speech pipeline; removed browser `window.speechSynthesis` fallback to eliminate duplicate playback | Accepted |

@@ -218,6 +218,19 @@ async def init_postgres_db() -> bool:
     try:
         async with pool.acquire() as conn:
             await conn.execute(POSTGRES_SCHEMA_SQL)
+            # Apply pgvector memory schema migration if present
+            from pathlib import Path
+
+            mig_path = Path(__file__).parent / "migrations" / "002_pgvector_memory.sql"
+            if mig_path.exists():
+                try:
+                    await conn.execute(mig_path.read_text(encoding="utf-8"))
+                    logger.info("Supabase pgvector memory schema initialized.")
+                except Exception as vec_exc:
+                    logger.warning(
+                        "pgvector extension/schema unavailable (%s); vector memory degraded.",
+                        vec_exc,
+                    )
         logger.info("PostgreSQL schema successfully initialized.")
         return True
     except Exception as exc:

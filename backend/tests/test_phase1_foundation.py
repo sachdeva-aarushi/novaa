@@ -83,11 +83,11 @@ def test_inline_comment_stripping_preserves_hash_inside_values() -> None:
         _env_file=None,
         LLM_PROVIDER="ollama",
         OLLAMA_HOST="http://localhost:11434 # local ollama",
-        QDRANT_URL="http://localhost:6333#frag",
+        GNANI_API_BASE_URL="https://api.vachana.ai#frag",
         LLM_MODEL="  # comment only",
     )
     assert s.OLLAMA_HOST == "http://localhost:11434"
-    assert s.QDRANT_URL == "http://localhost:6333#frag"
+    assert s.GNANI_API_BASE_URL == "https://api.vachana.ai#frag"
     assert s.LLM_MODEL == "llama3.1:8b"
 
 
@@ -201,7 +201,10 @@ def test_app_lifespan_and_health_endpoints(tmp_path: Path, monkeypatch: pytest.M
     fake_secret = "never-leak-this-key-xyz"
     monkeypatch.setattr(main_mod.settings, "GROQ_API_KEY", fake_secret)
 
-    with patch.object(QdrantMemoryClient, "health_check", return_value=False):
+    with patch(
+        "backend.memory.supabase_vector_store.probe_vector_store_health",
+        return_value={"provider": "supabase_pgvector", "status": "unavailable"},
+    ):
         with TestClient(main_mod.app) as client:
             live = client.get("/health")
             assert live.status_code == 200
@@ -214,6 +217,7 @@ def test_app_lifespan_and_health_endpoints(tmp_path: Path, monkeypatch: pytest.M
             ready_data = ready.json()
             assert ready_data["status"] in ("ready", "degraded")
             assert ready_data["dependencies"]["database"]["status"] == "available"
-            assert ready_data["dependencies"]["qdrant"]["status"] == "unavailable"
+            assert ready_data["dependencies"]["vector_store"]["status"] == "unavailable"
+            assert ready_data["dependencies"]["voice"]["tts_provider"] == "gnani"
             assert ready_data["dependencies"]["llm"]["providers_configured"]["groq"] is True
             assert fake_secret not in ready.text

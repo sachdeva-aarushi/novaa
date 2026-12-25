@@ -1,22 +1,23 @@
 # ==========================================
 # NOVA — Backend Dependencies (Canonical)
+# Target Architecture: Supabase PostgreSQL + pgvector, Gnani.ai Voice
 # ==========================================
 
 # Web Framework & Async Server
 fastapi>=0.111.0
 uvicorn[standard]>=0.20.0
 websockets>=11.0
-aiosqlite>=0.19.0
 python-multipart
+
+# Database (Supabase PostgreSQL + pgvector; SQLite for local dev/tests)
+asyncpg>=0.29.0
+aiosqlite>=0.19.0
 
 # Data Validation & Configuration
 pydantic>=2.0.0
 pydantic-settings>=2.0.0
 python-dotenv>=1.0.0
 PyYAML>=6.0
-
-# Vector Database (Qdrant)
-qdrant-client>=1.7.0
 
 # AI / ML / Embeddings / Reranking
 torch>=2.0.0

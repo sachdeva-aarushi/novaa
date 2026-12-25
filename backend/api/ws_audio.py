@@ -17,9 +17,9 @@ from typing import Dict
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from backend.config import settings
-from backend.voice.rime_client import (
-    cancel_synthesis as rime_cancel_synthesis,
-    synthesize_stream as rime_synthesize_stream,
+from backend.voice.gnani_client import (
+    cancel_synthesis as gnani_cancel_synthesis,
+    synthesize_stream as gnani_synthesize_stream,
 )
 
 logger = logging.getLogger(__name__)
@@ -74,22 +74,14 @@ def get_audio_connection_stats() -> dict[str, int]:
 
 
 def _get_synthesize_stream():
-    if settings.TTS_PROVIDER == "gnani" or bool(settings.GNANI_API_KEY):
-        from backend.voice.gnani_client import synthesize_stream as gnani_synth
-        return gnani_synth
-    return rime_synthesize_stream
+    return gnani_synthesize_stream
 
 
 async def _cancel_all_synthesis() -> None:
     try:
-        from backend.voice.gnani_client import cancel_synthesis as gnani_cancel
-        await gnani_cancel()
+        await gnani_cancel_synthesis()
     except Exception as exc:
         logger.debug("Gnani cancel notice: %s", exc)
-    try:
-        await rime_cancel_synthesis()
-    except Exception as exc:
-        logger.debug("Rime cancel notice: %s", exc)
 
 
 async def speak_globally(text: str, model: str | None = None) -> None:

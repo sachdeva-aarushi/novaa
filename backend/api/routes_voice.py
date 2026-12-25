@@ -1,10 +1,4 @@
-"""backend/api/routes_voice.py — Full Rime voice integration.
-
-Endpoints:
-  GET  /api/voice/{case_id}/status    → VoiceStatus (latency marks, transcript)
-  POST /api/voice/speak               → Trigger TTS for a case (streams via WS)
-  POST /api/voice/cancel              → Barge-in: cancel current synthesis
-"""
+"""backend/api/routes_voice.py — Unified Gnani.ai Voice API (STT & TTS)."""
 from __future__ import annotations
 
 import logging
@@ -15,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, UploadFile, File, Query, HTTPException
 from pydantic import BaseModel
 
-from backend.voice.rime_client import cancel_synthesis
+from backend.voice.gnani_client import cancel_synthesis
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/voice", tags=["voice"])
@@ -90,17 +84,12 @@ async def trigger_speak(body: SpeakRequest, bg: BackgroundTasks) -> SpeakResult:
 
 @router.post("/cancel", response_model=CancelResult)
 async def cancel_voice(body: dict | None = None) -> CancelResult:
-    """Barge-in: cancel in-flight TTS synthesis (Gnani & Rime)."""
+    """Barge-in: cancel in-flight Gnani TTS synthesis."""
     case_id = body.get("case_id", "") if body else ""
     try:
-        from backend.voice.gnani_client import cancel_synthesis as gnani_cancel
-        await gnani_cancel()
-    except Exception:
-        pass
-    try:
         await cancel_synthesis()
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Gnani cancel error: %s", exc)
     return CancelResult(case_id=case_id, cancelled=True)
 
 
@@ -129,16 +118,9 @@ async def stream_tts_audio(
     mark_latency(active_case, "speak_triggered")
     first_chunk = True
 
-    use_gnani = settings.TTS_PROVIDER == "gnani" or bool(settings.GNANI_API_KEY)
+    from backend.voice.gnani_client import synthesize_stream as synth_func
 
-    if use_gnani:
-        from backend.voice.gnani_client import synthesize_stream as gnani_synth
-        synth_func = gnani_synth
-        media_type = "audio/wav"
-    else:
-        from backend.voice.rime_client import synthesize_stream as rime_synth
-        synth_func = rime_synth
-        media_type = "audio/mpeg"
+    media_type = "audio/wav"
 
     async def _audio_gen():
         nonlocal first_chunk
@@ -150,7 +132,7 @@ async def stream_tts_audio(
                 yield chunk
             mark_latency(active_case, "stream_complete")
         except Exception as exc:
-            logger.warning("Direct TTS streaming failed (%s): %s", "Gnani" if use_gnani else "Rime", exc)
+            logger.warning("Direct Gnani TTS streaming failed: %s", exc)
 
     return StreamingResponse(
         _audio_gen(),

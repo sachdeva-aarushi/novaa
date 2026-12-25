@@ -142,9 +142,11 @@ The supervisor receives advisories and operational context, then decides whether
 - All proposals, approvals, rejections, and execution outcomes are auditable.
 - Simulation/what-if operations must run against isolated state and must never mutate live plant state.
 
-## 7. RAG and Five-Tier Memory
+## 7. RAG and Five-Tier Memory (Supabase PostgreSQL + pgvector)
 
-All Qdrant collections should be managed through one `QdrantMemoryClient` and one declared schema. The current target proposed by the audit is `BAAI/bge-small-en-v1.5`, 384-dimensional vectors, cosine distance. This is a target decision, not proof that existing data has been migrated or that retrieval quality has been validated.
+> **Architecture Update (2026-12-25):** Qdrant is retired in favour of **Supabase PostgreSQL + pgvector** (`backend/memory/supabase_vector_store.py`, migration `backend/db/migrations/002_pgvector_memory.sql`). **Gnani.ai** is the sole STT/TTS provider (Deepgram and Rime removed).
+
+All vector memory collections are stored in `nova_memory_documents` using `BAAI/bge-small-en-v1.5`, 384-dimensional vectors, HNSW cosine distance index. This is the target schema ready for Phase 6 RAG unification; live Supabase connectivity requires `SUPABASE_URL` and `DATABASE_URL` in `.env`.
 
 | Tier | Data | Target collections / owner | Rules |
 |---|---|---|---|

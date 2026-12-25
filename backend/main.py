@@ -98,21 +98,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await init_db(db_path)
     await seed_demo_cases(db_path)
 
-    # Probe optional Qdrant dependency non-blockingly during lifespan startup
+    # Probe optional Supabase pgvector dependency non-blockingly during lifespan startup
     try:
-        from backend.memory.client import probe_qdrant_health
-        qdrant_state = await asyncio.to_thread(probe_qdrant_health, 1.5)
-        app.state.qdrant_status = qdrant_state
-        if qdrant_state["status"] == "available":
-            logger.info("Qdrant reachable at %s", qdrant_state["url"])
+        from backend.memory.supabase_vector_store import probe_vector_store_health
+        vec_state = await probe_vector_store_health(timeout=2.0)
+        app.state.vector_store_status = vec_state
+        if vec_state["status"] == "available":
+            logger.info("Supabase pgvector vector store reachable (dims=%s)", vec_state.get("dimensions"))
         else:
             logger.warning(
-                "Qdrant is unavailable at %s — memory layer operating in degraded mode.",
-                qdrant_state["url"],
+                "Supabase pgvector status=%s — vector memory operating in degraded mode.",
+                vec_state["status"],
             )
-    except Exception as q_exc:
-        logger.warning("Qdrant startup probe error: %s", q_exc)
-        app.state.qdrant_status = {"status": "unavailable", "error": type(q_exc).__name__}
+    except Exception as v_exc:
+        logger.warning("Supabase pgvector startup probe error: %s", v_exc)
+        app.state.vector_store_status = {"provider": "supabase_pgvector", "status": "unavailable", "error": type(v_exc).__name__}
 
     app.state.db_path = db_path
     app.state.db_ready = True
@@ -500,13 +500,13 @@ async def health_ready() -> JSONResponse:
         db_error = type(exc).__name__
         logger.warning("Readiness DB check failed: %s", exc)
 
-    # 2. Qdrant check (optional / degradable)
-    qdrant_info: dict = {"status": "unavailable"}
+    # 2. Vector store check (Supabase pgvector — optional / degradable)
+    vector_info: dict = {"provider": "supabase_pgvector", "status": "unavailable"}
     try:
-        from backend.memory.client import probe_qdrant_health
-        qdrant_info = await asyncio.to_thread(probe_qdrant_health, 1.5)
+        from backend.memory.supabase_vector_store import probe_vector_store_health
+        vector_info = await probe_vector_store_health(timeout=2.0)
     except Exception as exc:
-        qdrant_info = {"status": "unavailable", "error": type(exc).__name__}
+        vector_info = {"provider": "supabase_pgvector", "status": "unavailable", "error": type(exc).__name__}
 
     # 3. LLM configuration presence (booleans only, never credential values)
     key_status = settings.provider_key_status()
@@ -537,9 +537,11 @@ async def health_ready() -> JSONResponse:
             "engine": get_db_engine_name(),
             **({"error": db_error} if db_error else {}),
         },
-        "qdrant": {
-            "status": qdrant_info.get("status", "unavailable"),
-            "api_key_configured": bool(qdrant_info.get("api_key_configured", False)),
+        "vector_store": vector_info,
+        "voice": {
+            "stt_provider": settings.STT_PROVIDER,
+            "tts_provider": settings.TTS_PROVIDER,
+            "gnani_configured": bool(settings.GNANI_API_KEY),
         },
         "llm": {
             "provider": settings.LLM_PROVIDER,
@@ -561,7 +563,7 @@ async def health_ready() -> JSONResponse:
 
     required_ok = db_status == "available"
     optional_degraded = (
-        qdrant_info.get("status") != "available"
+        vector_info.get("status") != "available"
         or not llm_ready
         or any(v != "available" for v in ml_status.values())
     )

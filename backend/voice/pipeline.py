@@ -1,14 +1,7 @@
-"""
-backend/voice/pipeline.py — Real-Time Voice Pipeline, Barge-In & Latency Orchestrator.
+"""backend/voice/pipeline.py — Real-Time Voice Pipeline, Barge-In & Latency Orchestrator.
 
-Orchestrates the end-to-end streaming audio loop:
-Microphone / Audio -> Deepgram STT -> Transcript Debouncer -> VoiceCopilot -> Streaming Text -> Rime TTS -> Audio Playback
-
-Features:
-- Sub-second low-latency streaming pipeline
-- First-class Barge-In interruption & cancellation
-- Session state preservation across conversational interruptions
-- Latency profiling (STT, LLM reasoning, TTFA, and end-to-end)
+Orchestrates the end-to-end Gnani.ai streaming audio loop:
+Microphone / Audio -> Gnani STT -> VoiceCopilot -> Streaming Text -> Gnani TTS -> Audio Playback
 """
 
 from __future__ import annotations
@@ -17,13 +10,12 @@ import asyncio
 import logging
 import time
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Dict, Optional, Union
+from typing import Any, AsyncIterator, Dict, Optional
 from backend.config import settings
 from backend.operational_context.models import OperationalCase
 from backend.voice.asr_client import has_speech_energy
 from backend.voice.copilot import VoiceCopilot
-from backend.voice.deepgram_client import DeepgramSTTClient, StreamingTranscriptDebouncer
-from backend.voice.gnani_client import GnaniSTTClient, GnaniTTSClient
+from backend.voice.gnani_client import GnaniSTTClient, cancel_synthesis, synthesize_stream
 from backend.voice.models import (
     TranscriptSegment,
     VoiceEventType,
@@ -31,30 +23,23 @@ from backend.voice.models import (
     VoiceSessionContext,
     VoiceStreamEvent,
 )
-from backend.voice.rime_client import cancel_synthesis, synthesize_stream
 
 logger = logging.getLogger("nova.voice.pipeline")
 
 
 class VoicePipelineManager:
     """
-    Orchestrates real-time audio streams, STT transcription, grounded copilot reasoning,
-    TTS audio generation, and low-latency barge-in handling.
+    Orchestrates real-time audio streams, Gnani STT transcription, grounded copilot
+    reasoning, Gnani TTS audio generation, and low-latency barge-in handling.
     """
 
     def __init__(
         self,
-        stt_client: Optional[Union[DeepgramSTTClient, GnaniSTTClient]] = None,
+        stt_client: Optional[GnaniSTTClient] = None,
         copilot: Optional[VoiceCopilot] = None,
     ) -> None:
-        if stt_client is not None:
-            self.stt_client = stt_client
-        elif settings.STT_PROVIDER == "gnani" or bool(settings.GNANI_API_KEY):
-            self.stt_client = GnaniSTTClient()
-        else:
-            self.stt_client = DeepgramSTTClient()
+        self.stt_client = stt_client or GnaniSTTClient()
         self.copilot = copilot or VoiceCopilot()
-        self.debouncer = StreamingTranscriptDebouncer()
         self.sessions: Dict[str, VoiceSessionContext] = {}
 
         # Active generation tasks per session for immediate cancellation
@@ -104,16 +89,11 @@ class VoicePipelineManager:
         session.is_speaking = False
         session.is_interrupted = True
 
-        # 1. Signal TTS client-side stream cancellation (Gnani & Rime)
-        try:
-            from backend.voice.gnani_client import cancel_synthesis as gnani_cancel
-            await gnani_cancel()
-        except Exception:
-            pass
+        # 1. Signal Gnani TTS client-side stream cancellation
         try:
             await cancel_synthesis()
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Gnani cancel_synthesis error: %s", exc)
 
         # 2. Cancel in-flight asyncio generation tasks
         task = self._active_tasks.pop(session_id, None)
@@ -218,11 +198,7 @@ class VoicePipelineManager:
                 payload={"text": spoken_text},
             )
 
-            if settings.TTS_PROVIDER == "gnani" or bool(settings.GNANI_API_KEY):
-                from backend.voice.gnani_client import synthesize_stream as gnani_synth
-                synth_generator = gnani_synth(spoken_text)
-            else:
-                synth_generator = synthesize_stream(spoken_text)
+            synth_generator = synthesize_stream(spoken_text)
 
             async for audio_chunk in synth_generator:
                 if cancel_event.is_set() or session.is_interrupted:

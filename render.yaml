@@ -13,23 +13,29 @@ services:
         value: .
       - key: APP_ENV
         value: production
-      - key: SQLITE_DB_PATH
-        value: ./backend/vigil.db
       - key: SIMULATOR_ENABLED
         value: "true"
-      - key: RIME_API_KEY
+      - key: SUPABASE_URL
         sync: false
-      - key: DEEPGRAM_API_KEY
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: VECTOR_STORE_PROVIDER
+        value: supabase
+      - key: VECTOR_DIMENSIONS
+        value: "384"
+      - key: STT_PROVIDER
+        value: gnani
+      - key: TTS_PROVIDER
+        value: gnani
+      - key: GNANI_API_KEY
         sync: false
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: NVIDIA_API_KEY
-        sync: false
-      - key: QDRANT_URL
-        sync: false
-      - key: QDRANT_API_KEY
         sync: false
       - key: LLM_PROVIDER
         value: groq

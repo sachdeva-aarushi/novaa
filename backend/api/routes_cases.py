@@ -311,27 +311,18 @@ async def resolve_case(case_id: str, body: ResolveBody) -> ResolveResult:
     except Exception as e:
         logger.warning("Qdrant lesson write failed: %s", e)
 
-    # Trigger debrief voice
+    # Trigger debrief voice via canonical Gnani TTS pipeline
     try:
         from backend.api.ws_audio import speak_to_case
-        from backend.voice.rime_client import synthesize_debrief
         import asyncio
 
-        async def _debrief_stream(cid: str, text: str) -> None:
-            from backend.api.ws_audio import _audio_connections
-            import json as _json
-            ws = _audio_connections.get(cid)
-            if ws:
-                await ws.send_text(_json.dumps({"type": "caption", "text": text}))
-                async for chunk in synthesize_debrief(text):
-                    await ws.send_bytes(chunk)
-                await ws.send_text(_json.dumps({"type": "audio_end"}))
-
-        asyncio.create_task(_debrief_stream(
-            case_id,
-            f"Debrief complete. Lesson learned: {body.debrief_text[:150]}. "
-            f"This record has been saved to organizational memory and will improve future compound-risk detection."
-        ))
+        asyncio.create_task(
+            speak_to_case(
+                case_id,
+                f"Debrief complete. Lesson learned: {body.debrief_text[:150]}. "
+                f"This record has been saved to organizational memory and will improve future compound-risk detection.",
+            )
+        )
     except Exception as e:
         logger.warning("Debrief voice failed: %s", e)
 

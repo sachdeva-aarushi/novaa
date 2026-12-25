@@ -2,7 +2,9 @@
  * frontend/src/services/voiceService.ts — Industrial Voice Service for NOVA.
  *
  * Provides:
- * 1. Low-latency Streaming TTS via Rime API (/api/voice/stream) with browser SpeechSynthesis fallback.
+ * 1. Single canonical Gnani.ai streaming TTS via backend /api/voice/stream.
+ *    Browser SpeechSynthesis fallback is intentionally disabled so each assistant
+ *    response is spoken strictly once with no duplicate competing audio stream.
  * 2. Real-time Speech-to-Text via Web Speech API (SpeechRecognition / webkitSpeechRecognition)
  *    and MediaRecorder upload fallback (/api/voice/transcribe).
  * 3. Immediate Barge-In (Audio cancellation + backend abort).
@@ -37,10 +39,11 @@ class VoiceService {
   private isSpeakingActive = false
   private isListeningActive = false
   private lastLatencyMs: number | null = null
+  private playbackToken = 0
 
   /**
-   * Play speech using the low-latency Rime TTS streaming endpoint.
-   * Automatically falls back to Web Speech API if offline or blocked.
+   * Play speech strictly once using the backend Gnani.ai TTS streaming endpoint.
+   * No browser SpeechSynthesis fallback is triggered to prevent duplicate speech.
    */
   public async playSpeech(
     rawText: string,
@@ -54,8 +57,9 @@ class VoiceService {
     const text = cleanSpokenText(rawText)
     if (!text) return
 
-    // Stop any existing utterance (barge-in previous audio)
+    // Stop any existing utterance (barge-in previous audio) and bump token
     this.cancelSpeech()
+    const myToken = ++this.playbackToken
 
     const startTime = performance.now()
     this.isSpeakingActive = true
@@ -66,6 +70,7 @@ class VoiceService {
       this.currentAudio = audio
 
       audio.onplay = () => {
+        if (this.playbackToken !== myToken) return
         const ttfb = Math.round(performance.now() - startTime)
         this.lastLatencyMs = ttfb
         callbacks?.onLatency?.(ttfb)
@@ -73,75 +78,27 @@ class VoiceService {
       }
 
       audio.onended = () => {
+        if (this.playbackToken !== myToken) return
         this.isSpeakingActive = false
         this.currentAudio = null
         callbacks?.onEnd?.()
       }
 
       audio.onerror = (e) => {
-        console.warn('Gnani streaming TTS audio playback error, falling back to browser synthesis:', e)
-        this.fallbackSpeechSynthesis(text, callbacks)
+        if (this.playbackToken !== myToken) return
+        console.warn('Gnani TTS streaming unavailable:', e)
+        this.isSpeakingActive = false
+        this.currentAudio = null
+        callbacks?.onError?.(e)
       }
 
       await audio.play()
     } catch (err) {
-      console.warn('Failed to start Gnani TTS stream, using browser fallback:', err)
-      this.fallbackSpeechSynthesis(text, callbacks)
-    }
-  }
-
-  /**
-   * Fallback using browser Web Speech Synthesis.
-   */
-  private fallbackSpeechSynthesis(
-    text: string,
-    callbacks?: {
-      onStart?: () => void
-      onEnd?: () => void
-      onError?: (err: unknown) => void
-    }
-  ): void {
-    if (typeof window === 'undefined' || !window.speechSynthesis) {
+      if (this.playbackToken !== myToken) return
+      console.warn('Gnani TTS playback failed:', err)
       this.isSpeakingActive = false
-      callbacks?.onEnd?.()
-      return
-    }
-
-    try {
-      window.speechSynthesis.cancel()
-      const utterance = new SpeechSynthesisUtterance(text)
-      utterance.rate = 1.05
-      utterance.pitch = 1.0
-      utterance.lang = 'en-US'
-
-      // Pick an English natural voice if available
-      const voices = window.speechSynthesis.getVoices()
-      const naturalVoice = voices.find(
-        (v) => v.lang.startsWith('en') && (v.name.includes('Natural') || v.name.includes('Neural') || v.name.includes('Google') || v.name.includes('Samantha'))
-      ) || voices.find((v) => v.lang.startsWith('en'))
-      if (naturalVoice) utterance.voice = naturalVoice
-
-      utterance.onstart = () => {
-        this.isSpeakingActive = true
-        callbacks?.onStart?.()
-      }
-
-      utterance.onend = () => {
-        this.isSpeakingActive = false
-        callbacks?.onEnd?.()
-      }
-
-      utterance.onerror = (e) => {
-        this.isSpeakingActive = false
-        callbacks?.onError?.(e)
-        callbacks?.onEnd?.()
-      }
-
-      window.speechSynthesis.speak(utterance)
-    } catch (err) {
-      this.isSpeakingActive = false
+      this.currentAudio = null
       callbacks?.onError?.(err)
-      callbacks?.onEnd?.()
     }
   }
 
@@ -151,6 +108,7 @@ class VoiceService {
    */
   public cancelSpeech(): void {
     this.isSpeakingActive = false
+    this.playbackToken += 1
 
     if (this.currentAudio) {
       try {
@@ -161,14 +119,6 @@ class VoiceService {
         // ignore
       }
       this.currentAudio = null
-    }
-
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      try {
-        window.speechSynthesis.cancel()
-      } catch {
-        // ignore
-      }
     }
 
     // Notify backend
