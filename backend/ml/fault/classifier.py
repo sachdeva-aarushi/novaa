@@ -78,7 +78,7 @@ class ProcessFaultClassifier(BaseFaultClassifier):
         if candidate_path and candidate_path.exists():
             try:
                 payload = joblib.load(candidate_path)
-                self.preprocessor = payload["preprocessor"]
+                self.preprocessor = payload.get("preprocessor") or payload.get("scaler")
                 self.xgb_classifier = payload.get("xgb_classifier") or payload.get("model")
                 self.feature_names = payload.get("feature_names", [])
                 self.class_mapping = payload.get("class_mapping", {})

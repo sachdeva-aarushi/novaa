@@ -62,7 +62,7 @@ class FurnaceCOTPredictor(BaseFurnaceCOTPredictor):
         if candidate_path and candidate_path.exists():
             try:
                 payload = joblib.load(candidate_path)
-                self.preprocessor = payload["preprocessor"]
+                self.preprocessor = payload.get("preprocessor") or payload.get("scaler")
                 self.xgb_regressor = payload.get("xgb_regressor") or payload.get("model")
                 self._model = self.xgb_regressor
                 self.feature_names = payload.get("feature_names", [])

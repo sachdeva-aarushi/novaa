@@ -81,7 +81,7 @@ class ProcessAnomalyDetector(BaseAnomalyDetector):
         if candidate_path and candidate_path.exists():
             try:
                 payload = joblib.load(candidate_path)
-                self.preprocessor = payload["preprocessor"]
+                self.preprocessor = payload.get("preprocessor") or payload.get("scaler")
                 self.pca = payload["pca"]
                 self.pca_config = payload.get("pca_config", {})
                 self.isolation_forest = payload["isolation_forest"]

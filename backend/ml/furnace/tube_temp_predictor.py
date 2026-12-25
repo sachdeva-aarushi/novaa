@@ -70,7 +70,7 @@ class TubeTemperaturePredictor(BaseTubeTemperaturePredictor):
                 import joblib
                 payload = joblib.load(candidate_path)
                 self._model = payload.get("model") or payload.get("xgb_regressor")
-                self._preprocessor = payload.get("preprocessor")
+                self._preprocessor = payload.get("preprocessor") or payload.get("scaler")
                 self._feature_names = payload.get("feature_names", [])
                 self._target_type = payload.get("target_type", "physics-informed synthetic")
                 self.is_loaded = (self._model is not None)
