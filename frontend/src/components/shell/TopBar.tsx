@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   Sparkles,
   Clock,
@@ -10,7 +11,20 @@ import {
 } from 'lucide-react'
 import { useRealtimeStore } from '../../stores/useRealtimeStore'
 
+const ROUTE_LABELS: Record<string, string> = {
+  '/command-center': 'Command Center',
+  '/app': 'Command Center',
+  '/simulation': 'Simulation',
+  '/digital-twin': 'Digital Twin',
+  '/twin': 'Digital Twin',
+  '/alerts': 'Alerts & Cases',
+  '/analytics': 'Risk Analytics',
+  '/equipment': 'Equipment Explorer',
+  '/history': 'Historical Intelligence',
+}
+
 export const TopBar: React.FC = () => {
+  const { pathname } = useLocation()
   const [timeStr, setTimeStr] = useState('')
   const toggleCopilot = useRealtimeStore((s) => s.toggleCopilot)
   const isCopilotOpen = useRealtimeStore((s) => s.isCopilotOpen)
@@ -20,12 +34,18 @@ export const TopBar: React.FC = () => {
   const ambientIsSpeaking = useRealtimeStore((s) => s.ambientIsSpeaking)
   const toggleAmbientVoice = useRealtimeStore((s) => s.toggleAmbientVoice)
 
+  const simulatorMode = useRealtimeStore((s) => s.simulatorMode)
+  const activeIncident = useRealtimeStore((s) => s.activeIncident)
+
   useEffect(() => {
     const updateTime = () => {
       const now = new Date()
       setTimeStr(
-        now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) +
-        ' UTC'
+        now.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }) + ' UTC'
       )
     }
     updateTime()
@@ -33,123 +53,111 @@ export const TopBar: React.FC = () => {
     return () => clearInterval(timer)
   }, [])
 
-  const simulatorMode = useRealtimeStore((s) => s.simulatorMode)
-  const activeIncident = useRealtimeStore((s) => s.activeIncident)
+  const sectionKey = Object.keys(ROUTE_LABELS).find((k) => pathname.startsWith(k))
+  const sectionTitle = sectionKey ? ROUTE_LABELS[sectionKey] : 'Overview'
 
   return (
-    <header className="h-14 bg-white border-b border-slate-200 px-5 flex items-center justify-between z-20 shrink-0 select-none">
-      {/* Left: Plant Unit & Live status */}
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-          <span className="font-heading font-bold text-sm text-slate-900 tracking-tight">
-            Petrochemical Complex
-          </span>
+    <header className="nv-glass h-[60px] rounded-full px-5 flex items-center justify-between z-20 shrink-0 select-none gap-4">
+      {/* Left: Breadcrumb & Plant Status */}
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2 text-xs text-zinc-400">
+          <span className="font-medium text-zinc-500">NOVA</span>
+          <span>/</span>
+          <span className="font-semibold text-zinc-950 truncate">{sectionTitle}</span>
         </div>
 
-        <div className="hidden md:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-medium font-mono">
-          <Activity className="w-3 h-3 text-emerald-600 animate-pulse" />
-          <span>AUTONOMOUS PLANT SUPERVISOR ON</span>
+        <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900/[0.04] border border-zinc-900/[0.06] text-zinc-700 text-[11px] font-medium">
+          <Activity className="w-3 h-3 text-zinc-900" strokeWidth={2} />
+          <span>Supervisor Active</span>
         </div>
 
-        {/* Live Simulator Mode Indicator */}
         <div
-          className={`hidden xl:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium font-mono border ${
+          className={`hidden xl:flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-medium border transition-colors ${
             simulatorMode === 'NOMINAL'
-              ? 'bg-slate-100 text-slate-700 border-slate-300'
-              : 'bg-rose-50 text-rose-700 border-rose-300 animate-pulse'
+              ? 'bg-white text-zinc-600 border-zinc-200'
+              : 'bg-zinc-950 text-white border-zinc-900'
           }`}
         >
           <span
-            className={`w-2 h-2 rounded-full ${
-              simulatorMode === 'NOMINAL' ? 'bg-emerald-500' : 'bg-rose-500 animate-ping'
+            className={`w-1.5 h-1.5 rounded-full ${
+              simulatorMode === 'NOMINAL' ? 'bg-zinc-400' : 'bg-white animate-pulse'
             }`}
           />
           <span>
             {simulatorMode === 'NOMINAL'
-              ? 'SIMULATOR: NOMINAL'
-              : `SIMULATOR: INCIDENT (${activeIncident?.asset_id || 'ACTIVE'})`}
+              ? 'Nominal'
+              : `Incident · ${activeIncident?.asset_id || 'Active'}`}
           </span>
         </div>
       </div>
 
-      {/* Center: Live Ambient Voice Transcript/Activity Banner */}
-      <div className="hidden lg:flex items-center justify-center max-w-md mx-2 flex-1">
+      {/* Center: Live Ambient Voice Banner */}
+      <div className="hidden lg:flex items-center justify-center max-w-md mx-2 flex-1 min-w-0">
         {isAmbientVoiceActive && ambientTranscript ? (
-          <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900 text-slate-100 text-xs shadow-md border border-slate-700 animate-in fade-in zoom-in-95 truncate">
-            <Radio className="w-3.5 h-3.5 text-cyan-400 shrink-0 animate-pulse" />
-            <span className="truncate font-sans font-medium text-slate-200">
-              "{ambientTranscript}"
+          <div className="nv-dark-card flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs truncate">
+            <Radio className="w-3.5 h-3.5 text-white shrink-0" />
+            <span className="truncate font-medium text-zinc-100">
+              “{ambientTranscript}”
             </span>
           </div>
         ) : isAmbientVoiceActive && ambientIsSpeaking ? (
-          <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-950 text-cyan-200 text-xs border border-cyan-800 shadow-sm animate-pulse">
-            <Volume2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span className="font-mono text-[11px] font-medium tracking-wide">
-              NOVA BROADCASTING TO PLANT
-            </span>
+          <div className="nv-dark-card flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-medium tracking-wide">
+            <Volume2 className="w-3.5 h-3.5 text-white shrink-0" />
+            <span>Broadcasting</span>
           </div>
         ) : null}
       </div>
 
-      {/* Right: Ambient Mic Pill, Clock & Nova Copilot Launcher */}
-      <div className="flex items-center gap-3 font-mono text-xs">
-        {/* Continuous Autonomous Voice Button */}
+      {/* Right: Ambient Voice Pill, Clock & Copilot Launcher */}
+      <div className="flex items-center gap-2.5 text-xs shrink-0">
         <button
           id="toggle-ambient-voice"
           onClick={toggleAmbientVoice}
-          title={isAmbientVoiceActive ? 'Click to Mute Ambient Voice' : 'Click to Enable Autonomous Ambient Voice'}
-          className={`flex items-center gap-2 px-3 py-1.5 rounded-full font-sans text-xs font-semibold shadow-xs transition-all active:scale-95 border ${
+          title={
             isAmbientVoiceActive
-              ? ambientIsSpeaking
-                ? 'bg-cyan-600 text-white border-cyan-500 ring-2 ring-cyan-400/50 shadow-cyan-500/20 animate-pulse'
-                : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500 ring-2 ring-emerald-400/30'
-              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+              ? 'Mute Ambient Voice (M)'
+              : 'Enable Ambient Voice (M)'
+          }
+          className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all active:scale-95 border cursor-pointer ${
+            isAmbientVoiceActive
+              ? 'bg-zinc-950 text-white border-zinc-950 shadow-sm'
+              : 'bg-white hover:bg-zinc-100 text-zinc-700 border-zinc-200'
           }`}
         >
           {isAmbientVoiceActive ? (
             <>
               {ambientIsSpeaking ? (
-                <Volume2 className="w-3.5 h-3.5 text-white animate-bounce" />
+                <Volume2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               ) : (
-                <Mic className="w-3.5 h-3.5 text-white animate-pulse" />
+                <Mic className="w-3.5 h-3.5" strokeWidth={1.75} />
               )}
               <span className="hidden sm:inline">
-                {ambientIsSpeaking ? 'NOVA Speaking' : 'Listening Ambiently'}
+                {ambientIsSpeaking ? 'Speaking' : 'Listening'}
               </span>
-              {/* Animated mini sound bars */}
-              <div className="flex items-center gap-0.5 h-3">
-                <span className="w-0.5 bg-white rounded-full animate-[pulse_0.6s_ease-in-out_infinite] h-2" />
-                <span className="w-0.5 bg-white rounded-full animate-[pulse_0.4s_ease-in-out_infinite] h-3" />
-                <span className="w-0.5 bg-white rounded-full animate-[pulse_0.7s_ease-in-out_infinite] h-1.5" />
-              </div>
             </>
           ) : (
             <>
-              <MicOff className="w-3.5 h-3.5 text-slate-500" />
-              <span className="hidden sm:inline">Start Ambient Voice</span>
+              <MicOff className="w-3.5 h-3.5 text-zinc-500" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Voice</span>
             </>
           )}
         </button>
 
-        {/* Clock */}
-        <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-slate-700">
-          <Clock className="w-3.5 h-3.5 text-slate-400" />
-          <span className="text-[11px] font-mono font-medium">{timeStr || '12:00:00 UTC'}</span>
+        <div className="hidden sm:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-zinc-200 text-zinc-700 nv-tabular">
+          <Clock className="w-3.5 h-3.5 text-zinc-400" strokeWidth={1.75} />
+          <span className="text-[11px] font-mono">{timeStr || '12:00:00 UTC'}</span>
         </div>
 
-        {/* Global Copilot Launcher CTA - Clean rounded pill styling */}
         <button
           onClick={toggleCopilot}
-          className={`flex items-center gap-2 px-4 py-1.5 rounded-full font-sans text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95 ${
+          className={`flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer active:scale-95 border ${
             isCopilotOpen
-              ? 'bg-orange-600 text-white border border-orange-700'
-              : 'bg-[#1E293B] hover:bg-slate-800 text-white border border-slate-800 hover:border-slate-700'
+              ? 'bg-white text-zinc-950 border-zinc-950'
+              : 'bg-zinc-950 hover:bg-zinc-800 text-white border-zinc-950 shadow-[0_8px_18px_-8px_rgba(0,0,0,0.45)]'
           }`}
         >
-          <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
-          <Sparkles className="w-3.5 h-3.5 text-orange-300" />
-          <span>NOVA Copilot</span>
+          <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <span>Copilot</span>
         </button>
       </div>
     </header>

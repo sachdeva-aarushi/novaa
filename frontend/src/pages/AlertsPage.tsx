@@ -72,74 +72,57 @@ export const AlertsPage: React.FC = () => {
   const warningCount = alerts.filter((a) => (a.severity === 'high' || a.severity === 'medium') && a.status !== 'RESOLVED').length
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto pb-12 font-sans">
-      {/* ── Page Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-slate-700" />
-            Alerts & Anomaly Incident Manager
-          </h1>
-          <p className="text-xs text-slate-500 font-mono mt-0.5">
-            Real-time multi-variate process alarms with root-cause signal deltas
-          </p>
-        </div>
-      </div>
-
-      {/* ── Top Stat Cards (Matsetu Style) ── */}
+    <div className="space-y-5 max-w-[1440px] mx-auto pb-8">
+      {/* ── Top KPI Cards ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           variant="navy"
-          label="Total Active Alarms"
+          label="Active Alarms"
           value={activeAlertsCount}
-          unit="Events"
-          icon={<Bell className="w-5 h-5 text-white" />}
+          unit="events"
+          icon={<Bell className="w-4 h-4" strokeWidth={1.75} />}
           subtext="Plant-wide telemetry"
         />
         <StatCard
-          variant="gold"
-          label="Critical Requiring Review"
+          variant="default"
+          label="Critical Review"
           value={criticalCount}
-          unit="Urgent"
-          icon={<AlertOctagon className="w-5 h-5 text-slate-950" />}
+          unit="urgent"
+          icon={<AlertOctagon className="w-4 h-4" strokeWidth={1.75} />}
           trendDelta="Action required"
-          trendDirection="up"
           subtext="Safety interlock range"
         />
         <StatCard
           variant="gray"
-          label="Warning / Medium Level"
+          label="Elevated / Warning"
           value={warningCount}
-          unit="Anomalies"
-          icon={<AlertTriangle className="w-5 h-5 text-slate-900" />}
+          unit="events"
+          icon={<AlertTriangle className="w-4 h-4" strokeWidth={1.75} />}
           subtext="Predictive deviation"
         />
         <StatCard
-          variant="teal"
-          label="Monitored Subsystems"
+          variant="default"
+          label="Subsystems"
           value="6/6"
-          unit="Bays"
-          icon={<Cpu className="w-5 h-5 text-white" />}
-          subtext="100% data ingestion"
+          unit="bays"
+          icon={<Cpu className="w-4 h-4" strokeWidth={1.75} />}
+          trendDelta="Online"
+          subtext="100% ingestion"
         />
       </div>
 
       {/* ── Filter Toolbar ── */}
-      <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          {/* Status Filter */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-mono text-slate-500 font-semibold uppercase mr-1">
-              Status:
-            </span>
+      <div className="nv-glass rounded-[22px] p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1">
             {(['ALL', 'ACTIVE', 'ACKNOWLEDGED', 'RESOLVED'] as const).map((st) => (
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-2.5 py-1 rounded-md text-xs font-mono uppercase transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-[11px] font-medium uppercase tracking-[0.06em] transition-colors cursor-pointer ${
                   statusFilter === st
-                    ? 'bg-slate-900 text-white font-bold'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    ? 'bg-zinc-950 text-white'
+                    : 'text-zinc-600 hover:bg-zinc-900/[0.06] hover:text-zinc-950'
                 }`}
               >
                 {st}
@@ -147,19 +130,17 @@ export const AlertsPage: React.FC = () => {
             ))}
           </div>
 
-          {/* Severity Pills */}
-          <div className="flex items-center gap-1.5 border-l border-slate-200 pl-4">
-            <span className="text-[11px] font-mono text-slate-500 font-semibold uppercase mr-1">
-              Severity:
-            </span>
+          <div className="h-5 w-px bg-zinc-900/10 hidden sm:block" />
+
+          <div className="flex items-center gap-1">
             {(['ALL', 'critical', 'high', 'medium', 'low'] as const).map((sev) => (
               <button
                 key={sev}
                 onClick={() => setSeverityFilter(sev as any)}
-                className={`px-2.5 py-1 rounded-md text-xs font-mono uppercase transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-[11px] font-mono uppercase transition-colors cursor-pointer border ${
                   severityFilter === sev
-                    ? 'bg-orange-500 text-white font-bold border border-orange-600'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200'
+                    ? 'bg-zinc-900 text-white border-zinc-900'
+                    : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-400'
                 }`}
               >
                 {sev}
@@ -168,70 +149,67 @@ export const AlertsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Search */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1.5 w-56">
-            <Search className="w-3.5 h-3.5 text-slate-400 mr-1.5 shrink-0" />
-            <input
-              type="text"
-              placeholder="Search tag or summary..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="bg-transparent border-0 text-xs text-slate-900 placeholder-slate-400 focus:outline-none w-full font-sans"
-            />
-          </div>
+        <div className="flex items-center bg-white border border-zinc-200 rounded-full px-3.5 py-1.5 w-64">
+          <Search className="w-3.5 h-3.5 text-zinc-400 mr-2 shrink-0" />
+          <input
+            type="text"
+            placeholder="Search tag or summary..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="bg-transparent border-0 text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none w-full"
+          />
         </div>
       </div>
 
-      {/* ── Main Two-Pane Layout: List (Left) + Detail (Right) ── */}
+      {/* ── Two-Pane Layout ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left List (5 cols) */}
-        <div className="lg:col-span-5 space-y-3 max-h-[750px] overflow-y-auto pr-1">
+        {/* Left List */}
+        <div className="lg:col-span-5 space-y-2.5 max-h-[750px] overflow-y-auto pr-1">
           {filteredAlerts.length === 0 ? (
-            <div className="p-8 text-center text-slate-500 bg-white rounded-lg border border-slate-200">
+            <Card className="text-center text-zinc-500 text-xs py-12">
               No alerts match the active filter criteria.
-            </div>
+            </Card>
           ) : (
             filteredAlerts.map((alt) => {
               const isSelected = alt.id === currentAlert?.id
-              const severityBorderColor =
+              const accentClass =
                 alt.severity === 'critical'
-                  ? 'border-l-red-600'
+                  ? 'border-l-zinc-950'
                   : alt.severity === 'high'
-                  ? 'border-l-orange-500'
+                  ? 'border-l-zinc-700'
                   : alt.severity === 'medium'
-                  ? 'border-l-amber-500'
-                  : 'border-l-emerald-500'
+                  ? 'border-l-zinc-400'
+                  : 'border-l-zinc-200'
 
               return (
                 <div
                   key={alt.id}
                   onClick={() => setSelectedAlertId(alt.id)}
-                  className={`p-3.5 rounded-lg border border-slate-200 transition-all cursor-pointer space-y-2 relative border-l-4 ${severityBorderColor} ${
+                  className={`p-4 rounded-[20px] border border-l-4 ${accentClass} transition-all cursor-pointer space-y-2 ${
                     isSelected
-                      ? 'bg-slate-50/90 ring-1 ring-slate-300'
-                      : 'bg-white hover:bg-slate-50/50 hover:border-slate-300'
+                      ? 'bg-white border-zinc-900/20 shadow-[0_14px_30px_-18px_rgba(0,0,0,0.22)]'
+                      : 'nv-glass hover:bg-white'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <AlertSeverityBadge severity={alt.severity} />
-                      <span className="font-mono font-bold text-xs text-slate-900">
+                      <span className="font-mono font-semibold text-xs text-zinc-950">
                         {alt.equipmentTag}
                       </span>
                     </div>
                     <AlertStatusBadge status={alt.status} />
                   </div>
 
-                  <h3 className="text-xs font-bold text-slate-900 leading-snug">
+                  <h3 className="text-[13px] font-semibold text-zinc-950 leading-snug">
                     {alt.title}
                   </h3>
 
-                  <p className="text-[11px] text-slate-600 line-clamp-2">
+                  <p className="text-xs text-zinc-600 line-clamp-2 leading-relaxed">
                     {alt.message}
                   </p>
 
-                  <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 pt-1 border-t border-slate-100">
+                  <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 pt-2 border-t border-zinc-900/[0.06] nv-tabular">
                     <span>{alt.bayId}</span>
                     <span>{alt.timestamp}</span>
                   </div>
@@ -241,45 +219,46 @@ export const AlertsPage: React.FC = () => {
           )}
         </div>
 
-        {/* Right Detail View (7 cols) */}
+        {/* Right Detail Panel */}
         {currentAlert ? (
           <div className="lg:col-span-7 space-y-4">
-            <Card>
-              {/* Detail Header */}
-              <div className="pb-4 border-b border-slate-200 space-y-2">
-                <div className="flex items-center justify-between">
+            <Card variant="accent">
+              <div className="pb-5 border-b border-zinc-900/[0.06] space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     <AlertSeverityBadge severity={currentAlert.severity} />
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+                    <span className="font-mono text-xs font-semibold px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-900 border border-zinc-200">
                       {currentAlert.equipmentTag}
                     </span>
-                    <span className="text-xs text-slate-500 font-mono">
+                    <span className="text-xs text-zinc-500 font-mono">
                       {currentAlert.equipmentName}
                     </span>
                   </div>
                   <AlertStatusBadge status={currentAlert.status} />
                 </div>
 
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-xl font-normal text-zinc-950 leading-snug">
                   {currentAlert.title}
                 </h2>
 
-                <p className="text-xs text-slate-700 leading-relaxed font-sans">
+                <p className="text-[13px] text-zinc-600 leading-relaxed">
                   {currentAlert.message}
                 </p>
 
-                {/* Workflow Status Actions */}
-                <div className="flex flex-wrap items-center gap-2 pt-2">
-                  <span className="text-[11px] font-mono text-slate-500">Update Status:</span>
+                <div className="flex flex-wrap items-center gap-1.5 pt-2">
+                  <span className="text-[10px] uppercase tracking-[0.1em] text-zinc-400 mr-1.5">
+                    Status
+                  </span>
                   {(['ACKNOWLEDGED', 'INVESTIGATING', 'MITIGATED', 'RESOLVED'] as const).map(
                     (nextSt) => (
                       <button
                         key={nextSt}
                         onClick={() => updateAlertStatus(currentAlert.id, nextSt)}
-                        className={`px-2 py-0.5 rounded text-[11px] font-mono border transition-colors cursor-pointer ${currentAlert.status === nextSt
-                          ? 'bg-slate-800 text-white font-bold'
-                          : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                          }`}
+                        className={`px-3 py-1 rounded-full text-[10px] font-mono border transition-colors cursor-pointer ${
+                          currentAlert.status === nextSt
+                            ? 'bg-zinc-950 text-white border-zinc-950'
+                            : 'bg-white hover:bg-zinc-100 text-zinc-700 border-zinc-200'
+                        }`}
                       >
                         {nextSt}
                       </button>
@@ -288,40 +267,40 @@ export const AlertsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Signal Deltas Table: Highest value demo moment */}
-              <div className="py-4 space-y-2 border-b border-slate-200">
+              {/* Signal Deltas Table */}
+              <div className="py-5 space-y-3 border-b border-zinc-900/[0.06]">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold font-mono text-slate-800 uppercase tracking-wider">
-                    Divergent Signal Deltas (Baseline vs Current)
+                  <h3 className="text-[11px] font-semibold text-zinc-700 uppercase tracking-[0.08em]">
+                    Divergent Signal Deltas
                   </h3>
-                  <span className="text-[10px] font-mono text-slate-500">
+                  <span className="text-[11px] font-mono text-zinc-400 nv-tabular">
                     Sampled at {currentAlert.timestamp}
                   </span>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs font-mono">
+                  <table className="w-full text-left text-xs font-mono nv-tabular">
                     <thead>
-                      <tr className="bg-slate-50 text-[10px] text-slate-500 uppercase border-b border-slate-200">
-                        <th className="py-2 px-3">Telemetry Signal</th>
-                        <th className="py-2 px-3">Baseline Nominal</th>
-                        <th className="py-2 px-3">Current Value</th>
-                        <th className="py-2 px-3 text-right">Delta (%)</th>
+                      <tr className="border-b border-zinc-900/[0.08]">
+                        <th className="py-2.5 px-3 font-medium">Signal</th>
+                        <th className="py-2.5 px-3 font-medium">Baseline</th>
+                        <th className="py-2.5 px-3 font-medium">Current</th>
+                        <th className="py-2.5 px-3 font-medium text-right">Delta</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-zinc-900/[0.05]">
                       {currentAlert.signalDeltas.map((s, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50/60">
-                          <td className="py-2.5 px-3 font-medium text-slate-900">
+                        <tr key={idx} className="hover:bg-zinc-900/[0.02]">
+                          <td className="py-3 px-3 font-sans font-medium text-zinc-900">
                             {s.signal}
                           </td>
-                          <td className="py-2.5 px-3 text-slate-600">
+                          <td className="py-3 px-3 text-zinc-500">
                             {s.baseline} {s.unit}
                           </td>
-                          <td className="py-2.5 px-3 font-bold text-slate-900">
+                          <td className="py-3 px-3 font-semibold text-zinc-950">
                             {s.current} {s.unit}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-bold text-red-600">
+                          <td className="py-3 px-3 text-right font-semibold text-zinc-950">
                             +{s.deltaPercent.toFixed(1)}%
                           </td>
                         </tr>
@@ -331,44 +310,42 @@ export const AlertsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* AI Diagnostic Explanation */}
-              <div className="py-4 space-y-2 border-b border-slate-200">
-                <div className="text-xs font-bold font-mono text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
-                  <Cpu className="w-4 h-4 text-slate-600" />
+              {/* Root Cause Reasoning */}
+              <div className="py-5 space-y-2.5 border-b border-zinc-900/[0.06]">
+                <div className="text-[11px] font-semibold text-zinc-700 flex items-center gap-1.5 uppercase tracking-[0.08em]">
+                  <Cpu className="w-3.5 h-3.5 text-zinc-900" strokeWidth={1.75} />
                   <span>NOVA Root Cause Reasoning</span>
                 </div>
-                <p className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-200 leading-relaxed font-sans">
+                <p className="text-[13px] text-zinc-700 bg-zinc-50 p-4 rounded-2xl border border-zinc-900/[0.06] leading-relaxed">
                   {currentAlert.aiExplanation}
                 </p>
-                <div className="text-[11px] font-mono text-slate-500 flex items-center gap-4 pt-1">
+                <div className="text-[11px] font-mono text-zinc-500 flex flex-wrap items-center gap-4 pt-1 nv-tabular">
                   <span>
-                    Historical Matches in Qdrant: <strong>{currentAlert.historicalMatchCount} incidents</strong>
+                    Historical Matches: <strong className="text-zinc-900">{currentAlert.historicalMatchCount}</strong>
                   </span>
                   <span>
-                    Pre-mitigation Risk Score: <strong>{currentAlert.riskScore}/100</strong>
+                    Pre-mitigation Risk: <strong className="text-zinc-900">{currentAlert.riskScore}/100</strong>
                   </span>
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="pt-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+              {/* Actions */}
+              <div className="pt-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="primary"
                     size="sm"
+                    icon={<CheckCircle2 className="w-3.5 h-3.5" />}
                     onClick={() => approveRecommendation()}
                   >
-                    <CheckCircle2 className="w-4 h-4 mr-1.5" />
                     Approve Mitigation
                   </Button>
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() =>
-                      handleAskNova(currentAlert.equipmentTag, currentAlert.title)
-                    }
+                    onClick={() => handleAskNova(currentAlert.equipmentTag, currentAlert.title)}
                   >
-                    Ask NOVA Detailed Query
+                    Ask NOVA
                   </Button>
                 </div>
 
@@ -377,7 +354,7 @@ export const AlertsPage: React.FC = () => {
                   size="sm"
                   onClick={() => handleInspectInTwin(currentAlert.equipmentId)}
                 >
-                  <span>Fly to 3D Location</span>
+                  <span>Inspect in 3D</span>
                   <ArrowRight className="w-3.5 h-3.5 ml-1" />
                 </Button>
               </div>

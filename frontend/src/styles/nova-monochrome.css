@@ -1,0 +1,144 @@
+/*
+ * frontend/src/styles/nova-monochrome.css
+ *
+ * Scoped premium monochrome design system for all NOVA pages EXCEPT the
+ * homepage (RiskOverview at `/` and `/overview`), which remains untouched.
+ *
+ * Visual language:
+ *   - Minimalist black, white, and restrained greys
+ *   - Subtle glassmorphism + soft neumorphic depth
+ *   - Georgia for prominent headings; clean sans-serif for UI & body
+ *   - Solid black emphasis cards paired with crisp white floating surfaces
+ */
+
+.nova-shell,
+.nova-overlay {
+  --nv-canvas: #eef0f2;
+  --nv-surface: rgba(255, 255, 255, 0.88);
+  --nv-surface-solid: #ffffff;
+  --nv-surface-subtle: #f5f6f7;
+  --nv-surface-muted: #ebedf0;
+  --nv-ink: #0b0b0c;
+  --nv-ink-soft: #18181b;
+  --nv-ink-body: #3f3f46;
+  --nv-ink-muted: #71717a;
+  --nv-ink-faint: #a1a1aa;
+  --nv-border: rgba(11, 11, 12, 0.08);
+  --nv-border-strong: rgba(11, 11, 12, 0.16);
+  --nv-shadow-card:
+    0 10px 28px -16px rgba(0, 0, 0, 0.14),
+    0 2px 8px -2px rgba(0, 0, 0, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --nv-shadow-float:
+    0 20px 48px -20px rgba(0, 0, 0, 0.22),
+    0 4px 14px -4px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --nv-shadow-dark:
+    0 18px 36px -18px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --nv-font-serif: Georgia, 'Times New Roman', serif;
+  --nv-font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  font-family: var(--nv-font-sans);
+  color: var(--nv-ink-soft);
+}
+
+.nova-shell {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(255, 255, 255, 0.95) 0%, rgba(238, 240, 242, 0) 48%),
+    radial-gradient(circle at 88% 92%, rgba(226, 229, 233, 0.7) 0%, rgba(238, 240, 242, 0) 45%),
+    var(--nv-canvas);
+}
+
+/* Prominent headings in Georgia (scoped inside non-homepage shell & overlays) */
+.nova-shell h1,
+.nova-shell h2,
+.nova-shell .font-heading,
+.nova-overlay h1,
+.nova-overlay h2,
+.nova-overlay .font-heading,
+.nova-serif {
+  font-family: Georgia, 'Times New Roman', serif !important;
+  letter-spacing: -0.02em;
+}
+
+.nova-shell h3,
+.nova-shell h4,
+.nova-shell h5,
+.nova-shell h6,
+.nova-shell .font-subheading,
+.nova-shell .font-sub,
+.nova-overlay h3,
+.nova-overlay h4,
+.nova-overlay h5,
+.nova-overlay h6,
+.nova-overlay .font-subheading,
+.nova-overlay .font-sub {
+  font-family: var(--nv-font-sans) !important;
+  letter-spacing: 0.04em;
+}
+
+/* Floating glass + neumorphic card surfaces */
+.nv-glass {
+  background: var(--nv-surface);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--nv-border);
+  box-shadow: var(--nv-shadow-card);
+}
+
+.nv-glass-strong {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--nv-border);
+  box-shadow: var(--nv-shadow-float);
+}
+
+.nv-dark-card {
+  background: linear-gradient(155deg, #161618 0%, #09090b 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: var(--nv-shadow-dark);
+}
+
+/* Tabular numerals for industrial telemetry */
+.nv-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle monochrome scrollbars */
+.nova-shell ::-webkit-scrollbar,
+.nova-overlay ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.nova-shell ::-webkit-scrollbar-track,
+.nova-overlay ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nova-shell ::-webkit-scrollbar-thumb,
+.nova-overlay ::-webkit-scrollbar-thumb {
+  background: rgba(11, 11, 12, 0.14);
+  border-radius: 9999px;
+}
+
+.nova-shell ::-webkit-scrollbar-thumb:hover,
+.nova-overlay ::-webkit-scrollbar-thumb:hover {
+  background: rgba(11, 11, 12, 0.28);
+}
+
+/* Restrained monochrome styling for neutral data tables inside the shell */
+.nova-shell table thead th {
+  font-family: var(--nv-font-sans);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #71717a;
+}
+
+.nova-shell table tbody tr {
+  border-color: rgba(11, 11, 12, 0.06);
+}

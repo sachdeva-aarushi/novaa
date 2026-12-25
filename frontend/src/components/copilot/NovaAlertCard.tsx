@@ -4,7 +4,6 @@ import {
   Thermometer,
   Gauge,
   Wind,
-  Zap,
   AlertTriangle,
   TrendingUp,
   TrendingDown,
@@ -12,16 +11,8 @@ import {
   X,
   Radio,
 } from 'lucide-react'
-import { useRealtimeStore } from '../../stores/useRealtimeStore'
-import { useEquipmentList } from '../../stores/useRealtimeStore'
+import { useRealtimeStore, useEquipmentList } from '../../stores/useRealtimeStore'
 
-/**
- * NovaAlertCard — Live equipment/bay state card that auto-surfaces
- * when NOVA fires a camera zoom directive to a bay/asset.
- *
- * Shows real-time telemetry, risk score, and active alarms pulled
- * directly from the backend-synced store.
- */
 export const NovaAlertCard: React.FC = () => {
   const pendingCameraZoom = useRealtimeStore((s) => s.pendingCameraZoom)
   const clearCameraZoom = useRealtimeStore((s) => s.clearCameraZoom)
@@ -35,7 +26,6 @@ export const NovaAlertCard: React.FC = () => {
   const assetId = pendingEquipmentDrawer || pendingCameraZoom?.assetId || ''
   const bayId = pendingCameraZoom?.bayId || ''
 
-  // Find the equipment item matching the asset
   const equipment = assetId
     ? allEquipment.find((e) => {
         const tag = (e.tag || e.id || '').toUpperCase()
@@ -44,7 +34,6 @@ export const NovaAlertCard: React.FC = () => {
       })
     : null
 
-  // Active alerts for this equipment
   const equipmentAlerts = alerts.filter(
     (a) =>
       assetId &&
@@ -52,7 +41,6 @@ export const NovaAlertCard: React.FC = () => {
         a.equipmentId?.toUpperCase().includes(assetId.toUpperCase()))
   )
 
-  // Bay alerts (when no specific equipment)
   const bayAlerts = bayId && !assetId
     ? alerts.filter((a) => a.bayId === bayId)
     : []
@@ -62,7 +50,6 @@ export const NovaAlertCard: React.FC = () => {
       setDismissed(false)
       setVisible(true)
 
-      // Auto-hide after 15 seconds unless there are critical alerts
       const hasCritical = equipmentAlerts.some((a) => a.severity === 'critical')
       if (!hasCritical) {
         const t = setTimeout(() => {
@@ -91,67 +78,42 @@ export const NovaAlertCard: React.FC = () => {
   const riskScore = equipment?.riskScore ?? 0
   const status = (equipment?.status as string) ?? 'unknown'
   const anomalyDetected = equipment?.anomalyDetected ?? false
-
-  const riskColor =
-    riskScore >= 75 ? 'text-red-400' :
-    riskScore >= 50 ? 'text-orange-400' :
-    riskScore >= 25 ? 'text-amber-400' :
-    'text-green-400'
-
-  const riskBg =
-    riskScore >= 75 ? 'bg-red-500/10 border-red-500/30' :
-    riskScore >= 50 ? 'bg-orange-500/10 border-orange-500/30' :
-    riskScore >= 25 ? 'bg-amber-500/10 border-amber-500/30' :
-    'bg-green-500/10 border-green-500/30'
-
-  const statusDot =
-    status === 'running' ? 'bg-green-400' :
-    status === 'alarm'   ? 'bg-red-400 animate-pulse' :
-    status === 'warning' ? 'bg-amber-400' :
-    'bg-slate-500'
-
   const displayAlerts = equipment ? equipmentAlerts : bayAlerts
 
   return (
-    <div
-      className="fixed z-[9990] top-24 right-6 w-[340px]"
-      style={{ animation: 'slideInRight 0.3s cubic-bezier(0.22,1,0.36,1)' }}
-    >
-      <style>{`
-        @keyframes slideInRight {
-          from { opacity: 0; transform: translateX(40px) scale(0.97); }
-          to   { opacity: 1; transform: translateX(0)    scale(1); }
-        }
-      `}</style>
-      <div className={`bg-[#0f172a] border rounded-2xl shadow-2xl overflow-hidden ${riskBg}`}>
+    <div className="nova-overlay fixed z-[9990] top-24 right-6 w-[340px]">
+      <div className="nv-dark-card rounded-[24px] overflow-hidden">
         {/* Header */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-white/10">
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div className="relative">
-              <Radio className="w-4 h-4 text-orange-400" />
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/10">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center shrink-0 relative">
+              <Radio className="w-3.5 h-3.5 text-white" />
               {anomalyDetected && (
-                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                <span className="absolute top-0 right-0 w-2 h-2 rounded-full bg-white animate-ping" />
               )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold text-white truncate">
+                <span className="text-xs font-mono font-semibold text-white truncate">
                   {equipment?.tag || bayId?.toUpperCase() || assetId}
                 </span>
-                <div className={`w-2 h-2 rounded-full shrink-0 ${statusDot}`} />
+                <span className="text-[10px] font-mono text-zinc-400 uppercase">{status}</span>
               </div>
-              <p className="text-[10px] text-slate-400 truncate">
+              <p className="text-[11px] text-zinc-400 truncate">
                 {equipment?.name || `Bay ${bayId?.replace('bay-', '') || ''} Live State`}
               </p>
             </div>
           </div>
+
           <div className="flex items-center gap-2 shrink-0">
-            <div className={`text-sm font-bold font-mono ${riskColor}`}>
-              {riskScore}<span className="text-[10px] text-slate-500">/100</span>
+            <div className="text-lg font-serif text-white nv-tabular">
+              {riskScore}
+              <span className="text-[10px] font-mono text-zinc-400 ml-0.5">/100</span>
             </div>
             <button
               onClick={handleDismiss}
-              className="text-slate-600 hover:text-slate-300 transition-colors cursor-pointer ml-1"
+              aria-label="Dismiss alert card"
+              className="text-zinc-500 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -163,10 +125,10 @@ export const NovaAlertCard: React.FC = () => {
           telemetry.pressure !== undefined ||
           telemetry.vibration !== undefined ||
           telemetry.flow !== undefined) && (
-          <div className="grid grid-cols-2 gap-px bg-white/5 border-b border-white/10">
+          <div className="grid grid-cols-2 gap-px bg-white/10 border-b border-white/10">
             {telemetry.temperature !== undefined && (
               <TelemetryCell
-                icon={<Thermometer className="w-3 h-3 text-orange-400" />}
+                icon={<Thermometer className="w-3 h-3 text-zinc-300" />}
                 label="Temperature"
                 value={telemetry.temperature.toFixed(1)}
                 unit="°C"
@@ -175,7 +137,7 @@ export const NovaAlertCard: React.FC = () => {
             )}
             {telemetry.pressure !== undefined && (
               <TelemetryCell
-                icon={<Gauge className="w-3 h-3 text-blue-400" />}
+                icon={<Gauge className="w-3 h-3 text-zinc-300" />}
                 label="Pressure"
                 value={telemetry.pressure.toFixed(2)}
                 unit="bar"
@@ -184,7 +146,7 @@ export const NovaAlertCard: React.FC = () => {
             )}
             {telemetry.vibration !== undefined && (
               <TelemetryCell
-                icon={<Activity className="w-3 h-3 text-purple-400" />}
+                icon={<Activity className="w-3 h-3 text-zinc-300" />}
                 label="Vibration"
                 value={telemetry.vibration.toFixed(2)}
                 unit="mm/s"
@@ -193,7 +155,7 @@ export const NovaAlertCard: React.FC = () => {
             )}
             {telemetry.flow !== undefined && (
               <TelemetryCell
-                icon={<Wind className="w-3 h-3 text-teal-400" />}
+                icon={<Wind className="w-3 h-3 text-zinc-300" />}
                 label="Flow"
                 value={telemetry.flow.toFixed(1)}
                 unit="L/min"
@@ -206,29 +168,18 @@ export const NovaAlertCard: React.FC = () => {
         {/* Active Alerts */}
         {displayAlerts.length > 0 && (
           <div className="px-4 py-3 space-y-2">
-            <div className="text-[10px] font-mono text-slate-500 uppercase tracking-wider">
+            <div className="text-[10px] font-mono text-zinc-400 uppercase tracking-[0.08em]">
               Active Alerts ({displayAlerts.length})
             </div>
             {displayAlerts.slice(0, 3).map((alert) => (
               <div
                 key={alert.id}
-                className={`flex items-start gap-2 px-2.5 py-2 rounded-lg text-xs ${
-                  alert.severity === 'critical'
-                    ? 'bg-red-500/10 border border-red-500/25'
-                    : alert.severity === 'high'
-                    ? 'bg-orange-500/10 border border-orange-500/25'
-                    : 'bg-amber-500/10 border border-amber-500/25'
-                }`}
+                className="flex items-start gap-2 px-3 py-2 rounded-xl text-xs bg-white/[0.06] border border-white/10"
               >
-                <AlertTriangle
-                  className={`w-3 h-3 mt-0.5 shrink-0 ${
-                    alert.severity === 'critical' ? 'text-red-400' :
-                    alert.severity === 'high' ? 'text-orange-400' : 'text-amber-400'
-                  }`}
-                />
+                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-white" />
                 <div className="min-w-0">
                   <div className="font-medium text-white truncate">{alert.title}</div>
-                  <div className="text-slate-400 text-[10px] mt-0.5 truncate">{alert.message}</div>
+                  <div className="text-zinc-400 text-[10px] mt-0.5 truncate">{alert.message}</div>
                 </div>
               </div>
             ))}
@@ -236,48 +187,38 @@ export const NovaAlertCard: React.FC = () => {
         )}
 
         {/* Risk Score Bar */}
-        <div className="px-4 pb-3">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-mono text-slate-500">Risk Index</span>
-            <div className="flex items-center gap-1">
+        <div className="px-4 py-3">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-mono text-zinc-400 uppercase">Risk Index</span>
+            <div className="flex items-center gap-1 text-zinc-200">
               {riskScore > 50 ? (
-                <TrendingUp className="w-3 h-3 text-red-400" />
+                <TrendingUp className="w-3 h-3" />
               ) : riskScore > 25 ? (
-                <Minus className="w-3 h-3 text-amber-400" />
+                <Minus className="w-3 h-3" />
               ) : (
-                <TrendingDown className="w-3 h-3 text-green-400" />
+                <TrendingDown className="w-3 h-3" />
               )}
-              <span className={`text-[10px] font-mono ${riskColor}`}>
+              <span className="text-[10px] font-mono">
                 {riskScore >= 75 ? 'CRITICAL' : riskScore >= 50 ? 'HIGH' : riskScore >= 25 ? 'MEDIUM' : 'LOW'}
               </span>
             </div>
           </div>
           <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all duration-700 ${
-                riskScore >= 75 ? 'bg-red-500' :
-                riskScore >= 50 ? 'bg-orange-500' :
-                riskScore >= 25 ? 'bg-amber-400' :
-                'bg-green-500'
-              }`}
+              className="h-full rounded-full bg-white transition-all duration-700"
               style={{ width: `${Math.min(riskScore, 100)}%` }}
             />
           </div>
         </div>
 
-        {/* Footer NOVA tag */}
-        <div className="px-4 py-2 border-t border-white/10 flex items-center gap-1.5">
-          <Zap className="w-3 h-3 text-orange-400" />
-          <span className="text-[10px] font-mono text-slate-500">
-            NOVA Autonomous · Live telemetry · {new Date().toLocaleTimeString()}
-          </span>
+        {/* Footer */}
+        <div className="px-4 py-2.5 border-t border-white/10 text-[10px] font-mono text-zinc-400">
+          NOVA Autonomous · {new Date().toLocaleTimeString()}
         </div>
       </div>
     </div>
   )
 }
-
-// ─── Sub-component: individual telemetry cell ─────────────────────────────────
 
 interface TelemetryCellProps {
   icon: React.ReactNode
@@ -288,16 +229,14 @@ interface TelemetryCellProps {
 }
 
 const TelemetryCell: React.FC<TelemetryCellProps> = ({ icon, label, value, unit, warn }) => (
-  <div className={`flex flex-col gap-1 px-3 py-2.5 bg-[#0f172a] ${warn ? 'ring-1 ring-inset ring-red-500/30' : ''}`}>
+  <div className={`flex flex-col gap-1 px-3.5 py-3 bg-[#101012] ${warn ? 'bg-white/[0.08]' : ''}`}>
     <div className="flex items-center gap-1.5">
       {icon}
-      <span className="text-[10px] font-mono text-slate-500 uppercase">{label}</span>
+      <span className="text-[10px] font-mono text-zinc-400 uppercase">{label}</span>
     </div>
-    <div className="flex items-baseline gap-1">
-      <span className={`text-lg font-bold font-mono ${warn ? 'text-red-400' : 'text-white'}`}>
-        {value}
-      </span>
-      <span className="text-[10px] text-slate-500">{unit}</span>
+    <div className="flex items-baseline gap-1 nv-tabular">
+      <span className="text-lg font-serif text-white">{value}</span>
+      <span className="text-[10px] font-mono text-zinc-400">{unit}</span>
     </div>
   </div>
 )

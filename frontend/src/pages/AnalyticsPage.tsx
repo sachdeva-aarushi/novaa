@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   Activity,
-  Sparkles,
   Zap,
   Gauge,
   Thermometer,
@@ -45,12 +44,10 @@ export const AnalyticsPage: React.FC = () => {
         .finally(() => setHistoryLoading(false))
     }
     fetchHistory()
-    // Periodic refresh every 4s so live backend physics snapshots update the chart
     const interval = setInterval(fetchHistory, 4000)
     return () => clearInterval(interval)
   }, [fetchLivePlantData])
 
-  // Format real risk history snapshots for AreaChart
   const formattedRiskHistory = useMemo(() => {
     return [...riskHistory].reverse().map((snap) => {
       const timeLabel = new Date(snap.timestamp).toLocaleTimeString([], {
@@ -68,13 +65,13 @@ export const AnalyticsPage: React.FC = () => {
     })
   }, [riskHistory])
 
-  // Real Per-Bay Risk Data calculated from real backend equipment & risk assessments
+  // Monochrome luminance scale representing risk intensity
   const bayRiskData = useMemo(() => {
     const byArea = riskOverview.byArea || {}
-    const getBayColor = (risk: number) => {
-      if (risk >= 65) return '#DC2626' // Red / Critical
-      if (risk >= 35) return '#CA8A04' // Amber / Warning
-      return '#16A34A' // Green / Nominal
+    const getMonoShade = (risk: number) => {
+      if (risk >= 65) return '#09090b'
+      if (risk >= 35) return '#52525b'
+      return '#a1a1aa'
     }
 
     const bays = [
@@ -88,11 +85,10 @@ export const AnalyticsPage: React.FC = () => {
 
     return bays.map((b) => ({
       ...b,
-      color: getBayColor(b.risk),
+      color: getMonoShade(b.risk),
     }))
   }, [riskOverview.byArea])
 
-  // Signal type anomaly distribution computed directly from live backend active alarms
   const signalBreakdown = useMemo(() => {
     let tempCount = 0
     let vibCount = 0
@@ -108,74 +104,46 @@ export const AnalyticsPage: React.FC = () => {
     })
 
     return [
-      { type: 'Skin Temperature', count: tempCount, icon: Thermometer, color: 'text-rose-600' },
-      { type: 'Radial Vibration', count: vibCount, icon: Activity, color: 'text-amber-600' },
-      { type: 'Differential Pressure', count: presCount, icon: Gauge, color: 'text-sky-600' },
-      { type: 'Process Interlocks / Other', count: otherCount, icon: Zap, color: 'text-purple-600' },
+      { type: 'Skin Temperature', count: tempCount, icon: Thermometer },
+      { type: 'Radial Vibration', count: vibCount, icon: Activity },
+      { type: 'Differential Pressure', count: presCount, icon: Gauge },
+      { type: 'Process Interlocks / Other', count: otherCount, icon: Zap },
     ]
   }, [alerts])
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12 font-sans">
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Activity className="w-5 h-5 text-orange-500" />
-            Risk & Anomaly Analytics
-          </h1>
-          <p className="text-xs text-slate-500 font-mono mt-0.5">
-            Cross-unit multi-signal correlation and temporal trend analysis
-          </p>
-        </div>
-
-        <Button
-          variant="nova"
-          size="sm"
-          onClick={() =>
-            openCopilot({
-              tag: 'Bay 3',
-              prompt:
-                'Generate multi-variate anomaly correlation report across all bays for current production shift.',
-            })
-          }
-        >
-          <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-          <span>Ask NOVA for Correlation Analysis</span>
-        </Button>
-      </div>
-
-      {/* ── 1. Temporal Risk Trend (Real Backend Snapshots via GET /api/risk/history) ── */}
-      <Card>
+    <div className="space-y-5 max-w-[1440px] mx-auto pb-8">
+      {/* ── 1. Temporal Risk Progression ── */}
+      <Card variant="accent">
         <CardHeader
-          title="Plant-Wide Temporal Risk Progression (Deterministic Snapshots)"
-          subtitle={`Evaluated by IndustrialRiskEngine • Current Score: ${riskOverview.overallScore}/100 (${riskOverview.plantStatus})`}
+          title="Temporal Risk Progression"
+          subtitle={`IndustrialRiskEngine · Current ${riskOverview.overallScore}/100 (${riskOverview.plantStatus})`}
         />
 
         {historyLoading && riskHistory.length === 0 ? (
-          <div className="py-12 text-center text-xs font-mono text-slate-400">
-            Querying risk history snapshots (GET /api/risk/history)...
+          <div className="py-14 text-center text-xs font-mono text-zinc-400">
+            Querying risk history snapshots...
           </div>
         ) : formattedRiskHistory.length > 0 ? (
           <div className="space-y-3">
-            <div className="h-56 w-full pt-2">
+            <div className="h-64 w-full pt-2">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={formattedRiskHistory} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                <AreaChart data={formattedRiskHistory} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="riskGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#EA580C" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#EA580C" stopOpacity={0.0} />
+                    <linearGradient id="riskMonoGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#09090b" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#09090b" stopOpacity={0.01} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                  <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#64748B' }} />
-                  <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#64748B' }} unit="%" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
+                  <XAxis dataKey="time" tick={{ fontSize: 10, fill: '#71717a' }} axisLine={false} tickLine={false} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: '#71717a' }} unit="%" axisLine={false} tickLine={false} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0F172A',
-                      border: 'none',
-                      borderRadius: '6px',
-                      color: '#F8FAFC',
+                      backgroundColor: '#09090b',
+                      border: '1px solid rgba(255,255,255,0.1)',
+                      borderRadius: '14px',
+                      color: '#ffffff',
                       fontSize: '11px',
                     }}
                     formatter={(val: unknown) => [`${val}%`, 'Risk Score']}
@@ -183,74 +151,76 @@ export const AnalyticsPage: React.FC = () => {
                   <Area
                     type="monotone"
                     dataKey="risk"
-                    stroke="#EA580C"
+                    stroke="#09090b"
                     strokeWidth={2}
                     fillOpacity={1}
-                    fill="url(#riskGrad)"
+                    fill="url(#riskMonoGrad)"
                   />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-            <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 px-2 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between text-[11px] font-mono text-zinc-500 px-2 pt-3 border-t border-zinc-900/[0.06] nv-tabular">
               <div className="flex items-center gap-4">
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-orange-600 inline-block" />
-                  Deterministic Risk Score (0–100%)
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-zinc-950 inline-block" />
+                  Deterministic Risk (0–100%)
                 </span>
-                <span>Snapshots Recorded: {riskHistory.length}</span>
+                <span>Snapshots: {riskHistory.length}</span>
               </div>
               <span>Target: F-201A Primary Pyrolysis</span>
             </div>
           </div>
         ) : (
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-2">
-            <div className="flex items-center justify-between">
+          <div className="p-5 bg-zinc-50 border border-zinc-900/[0.06] rounded-2xl text-xs space-y-2">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2 font-mono">
-                <span className="font-bold text-slate-900">Current Plant Risk Score:</span>
-                <span className="px-2 py-0.5 rounded font-bold bg-orange-100 text-orange-900 border border-orange-200">
-                  {riskOverview.overallScore}/100 ({riskOverview.plantStatus} Status)
+                <span className="text-zinc-500">Current Plant Risk:</span>
+                <span className="px-2.5 py-0.5 rounded-full bg-zinc-950 text-white font-medium nv-tabular">
+                  {riskOverview.overallScore}/100 · {riskOverview.plantStatus}
                 </span>
               </div>
-              <span className="text-[10px] font-mono text-slate-500">Live Snapshot Saved to SQLite</span>
+              <span className="text-[10px] font-mono text-zinc-400">SQLite risk_assessments</span>
             </div>
-            <p className="text-slate-600 leading-relaxed font-sans">
-              Risk snapshots are deterministically evaluated and persisted to the backend database (`risk_assessments`)
-              as operational monitoring and simulator scenarios execute. No synthetic curve is manufactured.
+            <p className="text-zinc-600 leading-relaxed">
+              Risk snapshots are deterministically evaluated and persisted to the database as monitoring
+              and simulator scenarios execute. No synthetic curve is manufactured.
             </p>
           </div>
         )}
       </Card>
 
-      {/* ── 2. Two-Column Analytics Grid: Per-Bay Risk + Signal Breakdown ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Per-Bay Risk Bar Chart */}
+      {/* ── 2. Per-Bay Bar Chart + Signal Breakdown ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card>
           <CardHeader
-            title="Risk Index by Bay Region"
-            subtitle="Derived from real backend asset states and active alarms"
+            title="Risk Index by Bay"
+            subtitle="Derived from live backend asset states and alarms"
           />
 
-          <div className="h-60 w-full pt-2">
+          <div className="h-64 w-full pt-2">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={bayRiskData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+              <BarChart data={bayRiskData} margin={{ top: 10, right: 10, left: -16, bottom: 20 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
                 <XAxis
                   dataKey="bay"
-                  tick={{ fill: '#475569', fontSize: 10 }}
+                  tick={{ fill: '#52525b', fontSize: 10 }}
+                  axisLine={false}
+                  tickLine={false}
                   interval={0}
                   angle={-15}
                   textAnchor="end"
                 />
-                <YAxis domain={[0, 100]} tick={{ fill: '#64748B', fontSize: 11 }} />
+                <YAxis domain={[0, 100]} tick={{ fill: '#71717a', fontSize: 10 }} axisLine={false} tickLine={false} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#E2E8F0',
-                    borderRadius: '6px',
+                    backgroundColor: '#09090b',
+                    border: 'none',
+                    borderRadius: '12px',
+                    color: '#ffffff',
                     fontSize: '11px',
                   }}
                 />
-                <Bar dataKey="risk" radius={[4, 4, 0, 0]}>
+                <Bar dataKey="risk" radius={[999, 999, 4, 4]} barSize={20}>
                   {bayRiskData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
@@ -260,34 +230,33 @@ export const AnalyticsPage: React.FC = () => {
           </div>
         </Card>
 
-        {/* Anomaly Signal Type Breakdown */}
         <Card>
           <CardHeader
-            title="Active Alarms by Signal Classification"
-            subtitle="Categorized directly from live backend alarms"
+            title="Alarms by Classification"
+            subtitle="Categorized from live operational alarms"
           />
 
-          <div className="space-y-3 pt-2">
+          <div className="space-y-2.5 pt-1">
             {signalBreakdown.map((item, idx) => {
               const Icon = item.icon
               return (
                 <div
                   key={idx}
-                  className="p-3 rounded-lg border border-slate-200 bg-white flex items-center justify-between shadow-2xs"
+                  className="p-3.5 rounded-2xl border border-zinc-900/[0.06] bg-white/80 flex items-center justify-between"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded bg-slate-100">
-                      <Icon className={`w-4 h-4 ${item.color}`} />
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-zinc-950 text-white flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4" strokeWidth={1.75} />
                     </div>
                     <div>
-                      <div className="text-xs font-semibold text-slate-900">{item.type}</div>
-                      <div className="text-[11px] text-slate-500">Live operational alarms</div>
+                      <div className="text-[13px] font-medium text-zinc-950">{item.type}</div>
+                      <div className="text-[11px] text-zinc-500">Live operational alarms</div>
                     </div>
                   </div>
 
-                  <div className="text-right font-mono">
-                    <span className="text-lg font-bold text-slate-900">{item.count}</span>
-                    <span className="text-xs text-slate-500 ml-1">alarms</span>
+                  <div className="text-right font-mono nv-tabular">
+                    <span className="text-xl font-serif text-zinc-950">{item.count}</span>
+                    <span className="text-[11px] text-zinc-400 ml-1.5">alarms</span>
                   </div>
                 </div>
               )
@@ -296,27 +265,31 @@ export const AnalyticsPage: React.FC = () => {
         </Card>
       </div>
 
-      {/* ── 3. Compound Anomaly Explanations ── */}
-      <Card variant="accent" className="border-orange-300">
-        <CardHeader
-          title="Active Compound Correlation Reasoning"
-          subtitle="Cross-equipment feedback loop diagnosed by backend Operational Episode Engine"
-        />
+      {/* ── 3. Compound Anomaly Reasoning (Dark Emphasis Card) ── */}
+      <Card variant="dark">
+        <div className="pb-4 border-b border-white/10 mb-4">
+          <h3 className="text-base font-serif font-normal text-white">
+            Active Compound Correlation
+          </h3>
+          <p className="text-[11px] text-zinc-400 mt-0.5">
+            Cross-equipment feedback loop diagnosed by the Operational Episode Engine
+          </p>
+        </div>
 
         {compoundAnomalies.length > 0 ? (
           compoundAnomalies.map((anom) => (
-            <div key={anom.id} className="space-y-3">
-              <h3 className="text-sm font-bold text-slate-900">{anom.title}</h3>
-              <p className="text-xs text-slate-700 leading-relaxed bg-white p-3.5 rounded-lg border border-orange-200 font-sans shadow-2xs">
+            <div key={anom.id} className="space-y-4">
+              <h4 className="text-sm font-semibold text-white tracking-normal">{anom.title}</h4>
+              <p className="text-[13px] text-zinc-200 leading-relaxed bg-white/[0.06] p-4 rounded-2xl border border-white/10">
                 {anom.novaExplanation}
               </p>
 
-              <div className="p-3 bg-white rounded-lg border border-slate-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 bg-white text-zinc-950 rounded-2xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <span className="text-[11px] font-mono text-slate-500 uppercase tracking-wider block">
-                    Recommended Action:
+                  <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-[0.08em] block mb-0.5">
+                    Recommended Action
                   </span>
-                  <span className="font-semibold text-slate-900">{anom.recommendedMitigation}</span>
+                  <span className="font-semibold">{anom.recommendedMitigation}</span>
                 </div>
                 <Button
                   variant="primary"
@@ -328,15 +301,15 @@ export const AnalyticsPage: React.FC = () => {
                     })
                   }}
                 >
-                  Execute in Copilot
+                  Open in Copilot
                 </Button>
               </div>
             </div>
           ))
         ) : (
-          <div className="flex items-center gap-2 text-emerald-800 text-xs font-semibold py-3">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>No active compound anomalies diagnosed by backend episode correlation.</span>
+          <div className="flex items-center gap-2.5 text-zinc-300 text-xs py-2">
+            <CheckCircle2 className="w-4 h-4 text-white shrink-0" strokeWidth={1.75} />
+            <span>No active compound anomalies diagnosed by episode correlation.</span>
           </div>
         )}
       </Card>

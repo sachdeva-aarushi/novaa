@@ -24,9 +24,14 @@ import { NovaAlertCard } from './components/copilot/NovaAlertCard'
 
 function DemoControl() {
   return (
-    <div className="p-8 text-slate-700 bg-white min-h-screen">
-      <h2 className="text-xl font-bold mb-2">Demo Control Panel</h2>
-      <p className="text-sm text-slate-500">Pipeline trigger suite</p>
+    <div className="nova-shell min-h-screen p-8 flex items-center justify-center">
+      <div className="nv-glass-strong rounded-[28px] p-8 max-w-md w-full space-y-2">
+        <div className="text-[10px] font-mono uppercase tracking-[0.1em] text-zinc-500">
+          Simulation
+        </div>
+        <h2 className="text-2xl font-normal text-zinc-950">Demo Control Panel</h2>
+        <p className="text-xs text-zinc-500">Pipeline trigger suite</p>
+      </div>
     </div>
   )
 }
@@ -35,8 +40,8 @@ function DemoControl() {
 
 function StagePlaceholder({ stage }: { stage: PipelineStage }) {
   return (
-    <div className="p-8 text-slate-600 text-sm">
-      <span className="font-mono text-orange-600 font-semibold">{stage}</span> panel — in session
+    <div className="nv-glass rounded-[22px] p-6 text-zinc-600 text-xs">
+      <span className="font-mono text-zinc-950 font-semibold uppercase">{stage}</span> panel — in session
     </div>
   )
 }
@@ -70,7 +75,7 @@ function CaseLayout() {
   }, [currentStage])
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50 text-slate-900">
+    <div className="nova-shell flex flex-col min-h-screen p-6 gap-4">
       <CaseStepperNav currentStage={currentStage} reachedStages={reachedStages} />
       <main className="flex-1">
         <Outlet />
@@ -154,9 +159,13 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="p-8 text-red-600 bg-red-50 min-h-screen">
-          <h1 className="text-xl font-bold mb-2">Something went wrong</h1>
-          <pre className="text-sm text-slate-600">{this.state.message}</pre>
+        <div className="nova-shell min-h-screen p-8 flex items-center justify-center">
+          <div className="nv-dark-card rounded-[26px] p-8 max-w-lg w-full space-y-3">
+            <h1 className="text-2xl font-normal text-white">Something went wrong</h1>
+            <pre className="text-xs font-mono text-zinc-300 whitespace-pre-wrap">
+              {this.state.message}
+            </pre>
+          </div>
         </div>
       )
     }

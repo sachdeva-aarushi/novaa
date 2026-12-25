@@ -31,11 +31,13 @@ function findEquipmentIdByAsset(list: ReturnType<typeof useTwinStore.getState>['
 interface PlantTwinCanvasProps {
   onToggleView?: (view: '2D' | '3D') => void
   currentView?: '2D' | '3D'
+  minimal?: boolean
 }
 
 export const PlantTwinCanvas: React.FC<PlantTwinCanvasProps> = ({
   onToggleView,
   currentView = '3D',
+  minimal = false,
 }) => {
   const bays = useTwinStore((s) => s.bays)
   const baseEquipmentList = useTwinStore((s) => s.equipmentList)
@@ -121,6 +123,8 @@ export const PlantTwinCanvas: React.FC<PlantTwinCanvasProps> = ({
 
   return (
     <div className="relative w-full h-full min-h-[680px] bg-slate-100 overflow-hidden font-sans select-none flex flex-col">
+      {!minimal && (
+      <>
       {/* ─── TOP CONTROL & TELEMETRY BAR ─── */}
       <div className="z-20 bg-white border-b border-slate-200 text-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
         {/* Plant Twin Header */}
@@ -250,6 +254,8 @@ export const PlantTwinCanvas: React.FC<PlantTwinCanvasProps> = ({
           </button>
         )}
       </div>
+      </>
+      )}
 
       {/* ─── 3D WEBGL CANVAS ─── */}
       <div className="flex-1 w-full h-full relative cursor-grab active:cursor-grabbing">

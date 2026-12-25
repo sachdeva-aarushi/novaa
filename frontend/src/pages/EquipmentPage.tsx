@@ -38,7 +38,6 @@ export const EquipmentPage: React.FC = () => {
   const [riskFilter, setRiskFilter] = useState<RiskTier | 'ALL'>('ALL')
   const [selectedId, setSelectedId] = useState<string>(routeId || 'F-301A')
 
-  // Filtered equipment list
   const filteredList = useMemo(() => {
     return equipmentList.filter((item) => {
       const tier = getRiskState(item)
@@ -71,92 +70,78 @@ export const EquipmentPage: React.FC = () => {
   const normalEquipCount = equipmentList.filter((e) => getRiskState(e) === 'LOW').length
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto pb-12 font-sans">
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Cpu className="w-5 h-5 text-slate-700" />
-            Equipment Explorer & Asset Intelligence
-          </h1>
-          <p className="text-xs text-slate-500 font-mono mt-0.5">
-            Real-time telemetry, operating specs, and upstream/downstream process topology
-          </p>
-        </div>
-      </div>
-
-      {/* ── Top Stat Cards (Matsetu Style) ── */}
+    <div className="space-y-5 max-w-[1440px] mx-auto pb-8">
+      {/* ── KPI Row ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           variant="navy"
-          label="Total Active Equipment"
+          label="Total Equipment"
           value={equipmentList.length}
-          unit="Units"
-          icon={<Cpu className="w-5 h-5 text-white" />}
-          subtext="Distributed across 5 Bays"
+          unit="units"
+          icon={<Cpu className="w-4 h-4" strokeWidth={1.75} />}
+          subtext="Across 5 bays"
         />
         <StatCard
-          variant="gold"
-          label="Critical Assets at Risk"
+          variant="default"
+          label="Critical Assets"
           value={criticalEquipCount}
-          unit="Hotspots"
-          icon={<AlertTriangle className="w-5 h-5 text-slate-950" />}
-          trendDelta="Immediate inspection"
-          trendDirection="up"
-          subtext="Furnace F-301A / Comp K-301"
+          unit="assets"
+          icon={<AlertTriangle className="w-4 h-4" strokeWidth={1.75} />}
+          trendDelta="Priority review"
+          subtext="Primary units"
         />
         <StatCard
           variant="gray"
-          label="Elevated Risk (High)"
+          label="Elevated Risk"
           value={highEquipCount}
-          unit="Units"
-          icon={<Activity className="w-5 h-5 text-slate-900" />}
-          subtext="Sensor divergence detected"
+          unit="units"
+          icon={<Activity className="w-4 h-4" strokeWidth={1.75} />}
+          subtext="Sensor divergence"
         />
         <StatCard
-          variant="teal"
+          variant="default"
           label="Nominal Operation"
           value={normalEquipCount}
-          unit="Units"
-          icon={<CheckCircle2 className="w-5 h-5 text-white" />}
+          unit="units"
+          icon={<CheckCircle2 className="w-4 h-4" strokeWidth={1.75} />}
           subtext="Within design limits"
         />
       </div>
 
-      {/* ── Filters Bar (Neutral Dark Slate Active State - Zero Orange) ── */}
-      <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+      {/* ── Filters Bar ── */}
+      <div className="nv-glass rounded-[22px] p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Risk Filter */}
-          <span className="text-[10px] font-mono text-slate-500 font-semibold uppercase mr-1">
-            Risk:
+          <span className="text-[10px] uppercase tracking-[0.08em] text-zinc-400 mr-1 ml-1">
+            Risk
           </span>
           {(['ALL', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const).map((tier) => (
             <button
               key={tier}
               onClick={() => setRiskFilter(tier)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-mono transition-colors cursor-pointer border ${
+              className={`px-3 py-1 rounded-full text-[11px] font-mono transition-colors cursor-pointer border ${
                 riskFilter === tier
-                  ? 'bg-slate-900 text-white font-bold border-slate-900 shadow-xs'
-                  : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                  ? 'bg-zinc-950 text-white border-zinc-950'
+                  : 'bg-white hover:bg-zinc-100 text-zinc-700 border-zinc-200'
               }`}
             >
               {tier}
             </button>
           ))}
 
-          {/* Type Filter */}
-          <span className="text-[10px] font-mono text-slate-500 font-semibold uppercase ml-2 mr-1">
-            Type:
+          <div className="h-4 w-px bg-zinc-900/10 mx-1.5 hidden sm:block" />
+
+          <span className="text-[10px] uppercase tracking-[0.08em] text-zinc-400 mr-1">
+            Type
           </span>
           {(['ALL', 'furnace', 'compressor', 'column', 'heatExchanger', 'pump', 'tank', 'valve'] as const).map(
             (tp) => (
               <button
                 key={tp}
                 onClick={() => setTypeFilter(tp)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-mono capitalize transition-colors cursor-pointer border ${
+                className={`px-3 py-1 rounded-full text-[11px] capitalize transition-colors cursor-pointer border ${
                   typeFilter === tp
-                    ? 'bg-slate-900 text-white font-bold border-slate-900 shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    ? 'bg-zinc-900 text-white border-zinc-900'
+                    : 'bg-white hover:bg-zinc-100 text-zinc-700 border-zinc-200'
                 }`}
               >
                 {tp}
@@ -165,60 +150,59 @@ export const EquipmentPage: React.FC = () => {
           )}
         </div>
 
-        {/* Search */}
-        <div className="flex items-center bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1.5 w-56">
-          <Search className="w-3.5 h-3.5 text-slate-400 mr-1.5 shrink-0" />
+        <div className="flex items-center bg-white border border-zinc-200 rounded-full px-3.5 py-1.5 w-60">
+          <Search className="w-3.5 h-3.5 text-zinc-400 mr-2 shrink-0" />
           <input
             type="text"
             placeholder="Filter tag or name..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-transparent border-0 text-xs text-slate-900 placeholder-slate-400 focus:outline-none w-full font-sans"
+            className="bg-transparent border-0 text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none w-full"
           />
         </div>
       </div>
 
-      {/* ── Two-Pane Layout: Equipment Catalog (Left) + Detail (Right) ── */}
+      {/* ── Two-Pane Layout ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left List (5 cols) */}
-        <div className="lg:col-span-5 space-y-2 max-h-[820px] overflow-y-auto pr-1">
+        {/* Left Catalog */}
+        <div className="lg:col-span-5 space-y-2.5 max-h-[820px] overflow-y-auto pr-1">
           {filteredList.map((item) => {
             const isSelected = item.id === currentItem?.id
             const tier = getRiskState(item)
             const borderAccent =
               tier === 'CRITICAL'
-                ? 'border-l-red-600'
+                ? 'border-l-zinc-950'
                 : tier === 'HIGH'
-                ? 'border-l-amber-600'
+                ? 'border-l-zinc-700'
                 : tier === 'MEDIUM'
-                ? 'border-l-yellow-500'
-                : 'border-l-emerald-500'
+                ? 'border-l-zinc-400'
+                : 'border-l-zinc-200'
 
             return (
               <div
                 key={item.id}
                 onClick={() => setSelectedId(item.id)}
-                className={`p-3.5 rounded-xl border border-slate-200 transition-all duration-200 ease-out cursor-pointer space-y-1.5 relative border-l-4 ${borderAccent} ${
+                className={`p-4 rounded-[20px] border border-l-4 ${borderAccent} transition-all duration-150 cursor-pointer space-y-1.5 ${
                   isSelected
-                    ? 'bg-slate-100/90 ring-1 ring-slate-300 shadow-sm -translate-y-0.5'
-                    : 'bg-white hover:bg-slate-50/70 hover:border-slate-300 hover:-translate-y-0.5 hover:shadow-sm'
+                    ? 'bg-white border-zinc-900/20 shadow-[0_14px_30px_-18px_rgba(0,0,0,0.22)]'
+                    : 'nv-glass hover:bg-white'
                 }`}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-xs text-slate-900">
+                    <span className="font-mono font-semibold text-xs text-zinc-950">
                       {item.tag}
                     </span>
-                    <span className="text-[11px] font-mono text-slate-500 uppercase">
+                    <span className="text-[10px] font-mono text-zinc-400 uppercase">
                       {item.type}
                     </span>
                   </div>
                   <RiskBadge tier={tier} score={item.riskScore} />
                 </div>
 
-                <div className="text-xs font-semibold text-slate-800 font-heading">{item.name}</div>
+                <div className="text-[13px] font-medium text-zinc-900">{item.name}</div>
 
-                <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 pt-1 border-t border-slate-100">
+                <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 pt-1.5 border-t border-zinc-900/[0.06]">
                   <span>{item.bayId}</span>
                   <StatusBadge status={item.status} />
                 </div>
@@ -227,22 +211,21 @@ export const EquipmentPage: React.FC = () => {
           })}
         </div>
 
-        {/* Right Reusable Detail Panel (Reference Image Card Structure - Pure White, Clean Pills, Neutral Palette, Zero Orange) */}
+        {/* Right Detail Panel */}
         {currentItem && (
           <div className="lg:col-span-7 space-y-4">
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-[0_2px_16px_rgba(0,0,0,0.03)] space-y-6 font-sans">
-              {/* Card Header & Breadcrumb Strip */}
-              <div className="pb-5 border-b border-slate-100 space-y-3">
+            <div className="nv-glass-strong rounded-[26px] p-6 space-y-6">
+              <div className="pb-5 border-b border-zinc-900/[0.06] space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-900 border border-slate-200/80">
+                    <span className="font-mono text-xs font-semibold px-3 py-1 rounded-full bg-zinc-950 text-white">
                       {currentItem.tag}
                     </span>
-                    <span className="text-xs font-mono uppercase px-2 py-0.5 rounded bg-slate-50 text-slate-600 border border-slate-200/60">
+                    <span className="text-[11px] font-mono uppercase px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-700 border border-zinc-200">
                       {currentItem.type}
                     </span>
-                    <span className="text-xs font-mono text-slate-400">
-                      • {currentItem.bayId}
+                    <span className="text-xs font-mono text-zinc-400">
+                      · {currentItem.bayId}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -251,187 +234,172 @@ export const EquipmentPage: React.FC = () => {
                   </div>
                 </div>
 
-                <h2 className="text-lg font-bold text-slate-900 tracking-tight">
+                <h2 className="text-2xl font-normal text-zinc-950 tracking-tight">
                   {currentItem.name}
                 </h2>
 
-                <div className="flex items-center gap-2.5 pt-1">
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <Button
                     variant="primary"
                     size="sm"
-                    className="bg-[#1E293B] hover:bg-slate-800 text-white border border-slate-800 shadow-xs"
+                    icon={<Sparkles className="w-3.5 h-3.5" />}
                     onClick={() => handleAskNova(currentItem.tag)}
                   >
-                    <Sparkles className="w-3.5 h-3.5 mr-1.5" />
                     Ask NOVA About {currentItem.tag}
                   </Button>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs"
+                    icon={<Layers className="w-3.5 h-3.5" />}
                     onClick={() => handleInspectInTwin(currentItem.id)}
                   >
-                    <Layers className="w-3.5 h-3.5 mr-1.5 text-slate-600" />
-                    Inspect in 3D Live Twin
+                    Inspect in 3D Twin
                   </Button>
                 </div>
               </div>
 
-              {/* Live Telemetry KPI Sub-Cards (Reference Image Style Grid) */}
+              {/* Live Telemetry Tiles */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold font-mono text-slate-700 uppercase tracking-wider">
+                  <h3 className="text-[11px] font-semibold text-zinc-700 uppercase tracking-[0.08em]">
                     Live Sensor Streams
                   </h3>
-                  <span className="text-[11px] font-mono text-slate-400">
-                    Real-time telemetry feeds
-                  </span>
+                  <span className="text-[11px] font-mono text-zinc-400">Real-time feed</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {/* Temperature Tile */}
                   {currentItem.telemetry.temperature !== undefined && (
-                    <div className="bg-slate-50/50 hover:bg-white rounded-xl border border-slate-200/80 p-3.5 transition-all duration-200 hover:shadow-xs flex flex-col justify-between">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
-                          <Thermometer className="w-3.5 h-3.5" />
+                    <div className="bg-white/90 rounded-[20px] border border-zinc-900/[0.07] p-4 flex flex-col justify-between">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-zinc-800">
+                          <Thermometer className="w-4 h-4" strokeWidth={1.75} />
                         </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200/80">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-zinc-100 text-zinc-600">
                           Live
                         </span>
                       </div>
                       <div>
-                        <div className="text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
-                          Temperature
-                        </div>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className="text-xl font-bold font-mono text-slate-900 tracking-tight">
+                        <div className="text-[10px] uppercase tracking-[0.08em] text-zinc-500">Temperature</div>
+                        <div className="flex items-baseline gap-1 mt-1 nv-tabular">
+                          <span className="text-2xl font-serif text-zinc-950">
                             {currentItem.telemetry.temperature.toFixed(1)}
                           </span>
-                          <span className="text-xs font-mono text-slate-500">°C</span>
+                          <span className="text-xs font-mono text-zinc-400">°C</span>
                         </div>
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400 mt-2 pt-1.5 border-t border-slate-100">
+                      <div className="text-[10px] font-mono text-zinc-400 mt-3 pt-2 border-t border-zinc-900/[0.05]">
                         Design limit: 1050°C
                       </div>
                     </div>
                   )}
 
-                  {/* Pressure Tile */}
                   {currentItem.telemetry.pressure !== undefined && (
-                    <div className="bg-slate-50/50 hover:bg-white rounded-xl border border-slate-200/80 p-3.5 transition-all duration-200 hover:shadow-xs flex flex-col justify-between">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
-                          <Gauge className="w-3.5 h-3.5" />
+                    <div className="bg-white/90 rounded-[20px] border border-zinc-900/[0.07] p-4 flex flex-col justify-between">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-zinc-800">
+                          <Gauge className="w-4 h-4" strokeWidth={1.75} />
                         </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-zinc-100 text-zinc-600">
                           Normal
                         </span>
                       </div>
                       <div>
-                        <div className="text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
-                          Pressure
-                        </div>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className="text-xl font-bold font-mono text-slate-900 tracking-tight">
+                        <div className="text-[10px] uppercase tracking-[0.08em] text-zinc-500">Pressure</div>
+                        <div className="flex items-baseline gap-1 mt-1 nv-tabular">
+                          <span className="text-2xl font-serif text-zinc-950">
                             {currentItem.telemetry.pressure.toFixed(1)}
                           </span>
-                          <span className="text-xs font-mono text-slate-500">bar</span>
+                          <span className="text-xs font-mono text-zinc-400">bar</span>
                         </div>
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400 mt-2 pt-1.5 border-t border-slate-100">
+                      <div className="text-[10px] font-mono text-zinc-400 mt-3 pt-2 border-t border-zinc-900/[0.05]">
                         Operating nominal
                       </div>
                     </div>
                   )}
 
-                  {/* Flow Rate Tile */}
                   {currentItem.telemetry.flow !== undefined && (
-                    <div className="bg-slate-50/50 hover:bg-white rounded-xl border border-slate-200/80 p-3.5 transition-all duration-200 hover:shadow-xs flex flex-col justify-between">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
-                          <Wind className="w-3.5 h-3.5" />
+                    <div className="bg-white/90 rounded-[20px] border border-zinc-900/[0.07] p-4 flex flex-col justify-between">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-zinc-800">
+                          <Wind className="w-4 h-4" strokeWidth={1.75} />
                         </div>
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-zinc-100 text-zinc-600">
                           Stable
                         </span>
                       </div>
                       <div>
-                        <div className="text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
-                          Flow Rate
-                        </div>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className="text-xl font-bold font-mono text-slate-900 tracking-tight">
+                        <div className="text-[10px] uppercase tracking-[0.08em] text-zinc-500">Flow Rate</div>
+                        <div className="flex items-baseline gap-1 mt-1 nv-tabular">
+                          <span className="text-2xl font-serif text-zinc-950">
                             {currentItem.telemetry.flow.toFixed(1)}
                           </span>
-                          <span className="text-xs font-mono text-slate-500">m³/h</span>
+                          <span className="text-xs font-mono text-zinc-400">m³/h</span>
                         </div>
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400 mt-2 pt-1.5 border-t border-slate-100">
+                      <div className="text-[10px] font-mono text-zinc-400 mt-3 pt-2 border-t border-zinc-900/[0.05]">
                         Mass balance verified
                       </div>
                     </div>
                   )}
 
-                  {/* Vibration Tile */}
                   {currentItem.telemetry.vibration !== undefined && (
-                    <div className="bg-slate-50/50 hover:bg-white rounded-xl border border-slate-200/80 p-3.5 transition-all duration-200 hover:shadow-xs flex flex-col justify-between">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
-                          <Activity className="w-3.5 h-3.5" />
+                    <div className="bg-white/90 rounded-[20px] border border-zinc-900/[0.07] p-4 flex flex-col justify-between">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-zinc-800">
+                          <Activity className="w-4 h-4" strokeWidth={1.75} />
                         </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
-                          currentItem.telemetry.vibration > 4.5
-                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                            : 'bg-slate-100 text-slate-700 border border-slate-200'
-                        }`}>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                            currentItem.telemetry.vibration > 4.5
+                              ? 'bg-zinc-950 text-white'
+                              : 'bg-zinc-100 text-zinc-600'
+                          }`}
+                        >
                           {currentItem.telemetry.vibration > 4.5 ? 'Elevated' : 'Baseline'}
                         </span>
                       </div>
                       <div>
-                        <div className="text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
-                          Vibration
-                        </div>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className="text-xl font-bold font-mono text-slate-900 tracking-tight">
+                        <div className="text-[10px] uppercase tracking-[0.08em] text-zinc-500">Vibration</div>
+                        <div className="flex items-baseline gap-1 mt-1 nv-tabular">
+                          <span className="text-2xl font-serif text-zinc-950">
                             {currentItem.telemetry.vibration.toFixed(2)}
                           </span>
-                          <span className="text-xs font-mono text-slate-500">mm/s</span>
+                          <span className="text-xs font-mono text-zinc-400">mm/s</span>
                         </div>
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400 mt-2 pt-1.5 border-t border-slate-100">
+                      <div className="text-[10px] font-mono text-zinc-400 mt-3 pt-2 border-t border-zinc-900/[0.05]">
                         ISO 10816 Class II
                       </div>
                     </div>
                   )}
 
-                  {/* Gas Concentration Tile */}
                   {currentItem.telemetry.gasConcentration !== undefined && (
-                    <div className="bg-slate-50/50 hover:bg-white rounded-xl border border-slate-200/80 p-3.5 transition-all duration-200 hover:shadow-xs flex flex-col justify-between">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
-                          <Shield className="w-3.5 h-3.5" />
+                    <div className="bg-white/90 rounded-[20px] border border-zinc-900/[0.07] p-4 flex flex-col justify-between">
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="w-8 h-8 rounded-full bg-zinc-100 flex items-center justify-center text-zinc-800">
+                          <Shield className="w-4 h-4" strokeWidth={1.75} />
                         </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
-                          currentItem.telemetry.gasConcentration > 20
-                            ? 'bg-red-50 text-red-700 border border-red-200'
-                            : 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                        }`}>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                            currentItem.telemetry.gasConcentration > 20
+                              ? 'bg-zinc-950 text-white'
+                              : 'bg-zinc-100 text-zinc-600'
+                          }`}
+                        >
                           {currentItem.telemetry.gasConcentration > 20 ? 'Warning' : 'Safe'}
                         </span>
                       </div>
                       <div>
-                        <div className="text-[10px] font-mono font-semibold text-slate-500 uppercase tracking-wider">
-                          Gas (LEL)
-                        </div>
-                        <div className="flex items-baseline gap-1 mt-0.5">
-                          <span className="text-xl font-bold font-mono text-slate-900 tracking-tight">
+                        <div className="text-[10px] uppercase tracking-[0.08em] text-zinc-500">Gas (LEL)</div>
+                        <div className="flex items-baseline gap-1 mt-1 nv-tabular">
+                          <span className="text-2xl font-serif text-zinc-950">
                             {currentItem.telemetry.gasConcentration.toFixed(1)}
                           </span>
-                          <span className="text-xs font-mono text-slate-500">%</span>
+                          <span className="text-xs font-mono text-zinc-400">%</span>
                         </div>
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400 mt-2 pt-1.5 border-t border-slate-100">
+                      <div className="text-[10px] font-mono text-zinc-400 mt-3 pt-2 border-t border-zinc-900/[0.05]">
                         Combustible detector
                       </div>
                     </div>
@@ -439,80 +407,80 @@ export const EquipmentPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Sparkline Trend (Neutral Slate Card) */}
+              {/* Sparkline Trend */}
               {currentItem.trend && currentItem.trend.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-slate-100">
+                <div className="space-y-2.5 pt-2 border-t border-zinc-900/[0.06]">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold font-mono text-slate-700 uppercase tracking-wider">
-                      Operating Trend (Last 60 Minutes)
+                    <h3 className="text-[11px] font-semibold text-zinc-700 uppercase tracking-[0.08em]">
+                      Operating Trend (Last 60 min)
                     </h3>
-                    <span className="text-[11px] font-mono text-slate-400">1s telemetry frequency</span>
+                    <span className="text-[11px] font-mono text-zinc-400">1s frequency</span>
                   </div>
-                  <div className="bg-slate-50/50 p-4 rounded-xl border border-slate-200/80">
-                    <TelemetrySparkline
-                      data={currentItem.trend}
-                      color={getRiskState(currentItem) === 'CRITICAL' ? '#DC2626' : '#2563EB'}
-                      height={56}
-                    />
+                  <div className="bg-zinc-50 p-4 rounded-2xl border border-zinc-900/[0.06]">
+                    <TelemetrySparkline data={currentItem.trend} height={60} />
                   </div>
                 </div>
               )}
 
-              {/* Technical Specifications (Structured Reference Grid) */}
+              {/* Design Specs */}
               {currentItem.specs && Object.keys(currentItem.specs).length > 0 && (
-                <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                  <h3 className="text-xs font-bold font-mono text-slate-700 uppercase tracking-wider">
-                    Design & Operating Specifications
+                <div className="space-y-2.5 pt-2 border-t border-zinc-900/[0.06]">
+                  <h3 className="text-[11px] font-semibold text-zinc-700 uppercase tracking-[0.08em]">
+                    Design Specifications
                   </h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs font-sans">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                     {Object.entries(currentItem.specs).map(([k, v]) => (
-                      <div key={k} className="p-3 rounded-xl bg-slate-50/50 border border-slate-200/80">
-                        <span className="text-slate-400 block text-[10px] font-mono uppercase tracking-wider">{k}</span>
-                        <span className="font-bold text-slate-800 font-mono text-xs mt-0.5 block">{v}</span>
+                      <div key={k} className="p-3 rounded-2xl bg-zinc-50 border border-zinc-900/[0.06]">
+                        <span className="text-zinc-400 block text-[10px] uppercase tracking-[0.06em]">{k}</span>
+                        <span className="font-semibold text-zinc-900 font-mono text-xs mt-1 block">{v}</span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* Upstream & Downstream Process Topology */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                <h3 className="text-xs font-bold font-mono text-slate-700 uppercase tracking-wider">
+              {/* Process Topology Connections */}
+              <div className="space-y-2.5 pt-2 border-t border-zinc-900/[0.06]">
+                <h3 className="text-[11px] font-semibold text-zinc-700 uppercase tracking-[0.08em]">
                   Process Topology Connections
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3.5 rounded-xl bg-slate-50/50 border border-slate-200/80">
-                    <span className="text-[11px] font-mono text-slate-500 font-semibold block mb-2">Upstream Feeds</span>
+                  <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-900/[0.06]">
+                    <span className="text-[10px] uppercase tracking-[0.08em] text-zinc-500 font-medium block mb-2.5">
+                      Upstream Feeds
+                    </span>
                     <div className="flex flex-wrap gap-1.5">
                       {currentItem.relatedEquipmentIds.upstream.map((up) => (
                         <button
                           key={up}
                           onClick={() => setSelectedId(up)}
-                          className="px-2.5 py-1 rounded-lg bg-white text-slate-800 font-mono text-xs font-semibold border border-slate-200 hover:border-slate-400 hover:bg-slate-100 transition-colors cursor-pointer shadow-2xs"
+                          className="px-3 py-1 rounded-full bg-white text-zinc-900 font-mono text-[11px] font-medium border border-zinc-200 hover:bg-zinc-950 hover:text-white hover:border-zinc-950 transition-colors cursor-pointer"
                         >
                           {up}
                         </button>
                       ))}
                       {currentItem.relatedEquipmentIds.upstream.length === 0 && (
-                        <span className="text-slate-400 italic text-xs">None (Feed Header)</span>
+                        <span className="text-zinc-400 italic text-xs">None (Feed Header)</span>
                       )}
                     </div>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-slate-50/50 border border-slate-200/80">
-                    <span className="text-[11px] font-mono text-slate-500 font-semibold block mb-2">Downstream Receivers</span>
+                  <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-900/[0.06]">
+                    <span className="text-[10px] uppercase tracking-[0.08em] text-zinc-500 font-medium block mb-2.5">
+                      Downstream Receivers
+                    </span>
                     <div className="flex flex-wrap gap-1.5">
                       {currentItem.relatedEquipmentIds.downstream.map((down) => (
                         <button
                           key={down}
                           onClick={() => setSelectedId(down)}
-                          className="px-2.5 py-1 rounded-lg bg-white text-slate-800 font-mono text-xs font-semibold border border-slate-200 hover:border-slate-400 hover:bg-slate-100 transition-colors cursor-pointer shadow-2xs"
+                          className="px-3 py-1 rounded-full bg-white text-zinc-900 font-mono text-[11px] font-medium border border-zinc-200 hover:bg-zinc-950 hover:text-white hover:border-zinc-950 transition-colors cursor-pointer"
                         >
                           {down}
                         </button>
                       ))}
                       {currentItem.relatedEquipmentIds.downstream.length === 0 && (
-                        <span className="text-slate-400 italic text-xs">None (Export Header)</span>
+                        <span className="text-zinc-400 italic text-xs">None (Export Header)</span>
                       )}
                     </div>
                   </div>

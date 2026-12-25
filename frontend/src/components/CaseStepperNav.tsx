@@ -1,27 +1,13 @@
-/**
- * frontend/src/components/CaseStepperNav.tsx
- *
- * Stepper navigation bar for the case detail view.
- *
- * Props (Saishree will own internals — scaffold interface only):
- *   currentStage   — active pipeline stage (from store / CaseLayout)
- *   reachedStages  — set of stages the case has already passed through
- *
- * Rules:
- *   - Active tab: highlighted with ring + font-semibold
- *   - Unreached stages: opacity-40, pointer-events-none
- *   - No store reads inside this component (prop-driven only)
- */
 import type { PipelineStage } from '../types/api'
 
 const STAGES: { key: PipelineStage | 'overview'; label: string }[] = [
-  { key: 'overview',   label: 'Overview'  },
-  { key: 'signals',    label: 'Signals'   },
-  { key: 'retrieval',  label: 'Retrieval' },
-  { key: 'voice',      label: 'Voice'     },
-  { key: 'confirm',    label: 'Confirm'   },
-  { key: 'audit',      label: 'Audit'     },
-  { key: 'memory',     label: 'Memory'    },
+  { key: 'overview', label: 'Overview' },
+  { key: 'signals', label: 'Signals' },
+  { key: 'retrieval', label: 'Retrieval' },
+  { key: 'voice', label: 'Voice' },
+  { key: 'confirm', label: 'Confirm' },
+  { key: 'audit', label: 'Audit' },
+  { key: 'memory', label: 'Memory' },
 ]
 
 interface CaseStepperNavProps {
@@ -35,7 +21,7 @@ export function CaseStepperNav({
 }: CaseStepperNavProps) {
   return (
     <nav
-      className="flex gap-1 border-b border-gray-700 px-4"
+      className="nv-glass rounded-full px-3 py-2 flex flex-wrap gap-1.5 w-fit"
       aria-label="Case pipeline steps"
     >
       {STAGES.map(({ key, label }) => {
@@ -50,11 +36,11 @@ export function CaseStepperNav({
             disabled={isDisabled}
             aria-current={isActive ? 'step' : undefined}
             className={[
-              'px-3 py-2 text-sm rounded-t-md transition-all',
+              'px-3.5 py-1.5 text-xs rounded-full transition-all',
               isActive
-                ? 'font-semibold ring-1 ring-blue-400 text-blue-300 bg-gray-800'
-                : 'text-gray-400 hover:text-gray-200',
-              isDisabled ? 'opacity-40 pointer-events-none' : '',
+                ? 'bg-zinc-950 text-white font-medium'
+                : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-900/[0.06]',
+              isDisabled ? 'opacity-35 pointer-events-none' : 'cursor-pointer',
             ]
               .filter(Boolean)
               .join(' ')}

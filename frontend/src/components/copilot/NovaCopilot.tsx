@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   Radio,
   Square,
-  Zap,
 } from 'lucide-react'
 import { useRealtimeStore } from '../../stores/useRealtimeStore'
 import { voiceService } from '../../services/voiceService'
@@ -57,24 +56,20 @@ export const NovaCopilot: React.FC = () => {
     setInterimText('')
   }
 
-  // Voice Interaction: Toggle STT / Barge-in
   const handleVoiceToggle = () => {
     if (voiceState === 'speaking') {
-      // Instant Barge-In: interrupt speech immediately
       bargeInVoice()
       setCurrentlySpeakingMsgId(null)
       return
     }
 
     if (voiceState === 'listening') {
-      // User tapped mic while listening: stop listening
       voiceService.stopListening()
       setVoiceState('idle')
       setInterimText('')
       return
     }
 
-    // Start Listening
     setInterimText('')
     setVoiceState('listening')
 
@@ -87,7 +82,6 @@ export const NovaCopilot: React.FC = () => {
           setInterimText('')
           setInputVal(transcript)
           setVoiceState('processing')
-          // Auto send and speak response
           sendMessage(transcript, true).finally(() => {
             if (voiceService.isSpeaking()) {
               setVoiceState('speaking')
@@ -132,107 +126,87 @@ export const NovaCopilot: React.FC = () => {
   ]
 
   return (
-    <div className="fixed top-0 right-0 bottom-0 w-full sm:w-[460px] bg-white border-l border-slate-200 shadow-2xl z-50 flex flex-col transition-all duration-300 animate-in slide-in-from-right font-sans">
+    <div className="nova-overlay fixed top-3 right-3 bottom-3 w-[calc(100%-24px)] sm:w-[448px] nv-glass-strong rounded-[28px] z-50 flex flex-col overflow-hidden">
       {/* ── Header ── */}
-      <div className="p-4 border-b border-slate-200 bg-slate-50/90 flex items-center justify-between backdrop-blur-xs">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center text-white shadow-xs">
-            <Sparkles className="w-4 h-4" />
+      <div className="p-4 border-b border-zinc-900/[0.06] flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full bg-zinc-950 flex items-center justify-center text-white shrink-0">
+            <Sparkles className="w-4 h-4" strokeWidth={1.75} />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-slate-900">NOVA Voice Copilot</span>
-              <span className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-emerald-100 text-emerald-800 rounded border border-emerald-200 flex items-center gap-1">
-                <Radio className="w-2.5 h-2.5 text-emerald-600 animate-pulse" />
-                GNANI TIMBRE TTS LIVE
+              <span className="font-serif text-base text-zinc-950 leading-none">
+                NOVA Copilot
+              </span>
+              <span className="px-2 py-0.5 text-[9px] font-mono uppercase tracking-[0.08em] bg-zinc-950 text-white rounded-full flex items-center gap-1">
+                <Radio className="w-2.5 h-2.5" />
+                Live
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 font-mono">
-              Petrochemical Reasoning & Voice Agent
+            <p className="text-[11px] text-zinc-500 mt-1">
+              Grounded reasoning & voice interface
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Auto-Speak Toggle */}
           <button
             onClick={toggleAutoSpeakVoice}
-            title={autoSpeakVoice ? 'Audio Output: Active (Click to Mute)' : 'Audio Output: Muted (Click to Unmute)'}
-            className={`p-1.5 rounded-md border transition-colors cursor-pointer ${
+            title={autoSpeakVoice ? 'Mute audio output' : 'Unmute audio output'}
+            className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
               autoSpeakVoice
-                ? 'bg-orange-50 text-orange-600 border-orange-200 hover:bg-orange-100'
-                : 'bg-slate-100 text-slate-400 border-slate-200 hover:bg-slate-200'
+                ? 'bg-zinc-950 text-white border-zinc-950'
+                : 'bg-white text-zinc-400 border-zinc-200 hover:text-zinc-900'
             }`}
           >
-            {autoSpeakVoice ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            {autoSpeakVoice ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
 
-          {/* Close Copilot */}
           <button
             onClick={() => {
               bargeInVoice()
               closeCopilot()
             }}
-            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
+            aria-label="Close Copilot"
+            className="w-8 h-8 rounded-full text-zinc-400 hover:text-zinc-950 hover:bg-zinc-900/[0.06] flex items-center justify-center transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* ── Target Equipment / Bay Context Strip ── */}
-      <div className="px-4 py-2 bg-orange-50/60 border-b border-orange-200/60 flex items-center justify-between text-xs font-mono">
-        <span className="text-slate-600">
-          Target Asset:{' '}
-          <strong className="text-orange-900">
+      {/* ── Target Context Strip ── */}
+      <div className="px-4 py-2.5 bg-zinc-950 text-white flex items-center justify-between text-[11px] font-mono">
+        <span className="text-zinc-400 truncate">
+          Asset:{' '}
+          <strong className="text-white font-medium">
             {equipment ? `${equipment.tag} (${equipment.name})` : 'F-201A Crude Charge Furnace'}
           </strong>
         </span>
-        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-orange-300 text-orange-800 font-bold flex items-center gap-1">
-          <Zap className="w-2.5 h-2.5 text-orange-600" />
-          {equipment ? `Risk: ${equipment.riskScore}/100` : 'Bay 3 Active'}
+        <span className="px-2 py-0.5 rounded-full bg-white/15 text-white nv-tabular shrink-0 ml-2">
+          {equipment ? `Risk ${equipment.riskScore}` : 'Bay 3'}
         </span>
       </div>
 
-      {/* ── Live Voice Status Indicator Bar ── */}
-      <div
-        className={`px-4 py-2 border-b flex items-center justify-between text-xs transition-colors ${
-          voiceState === 'listening'
-            ? 'bg-amber-50 border-amber-200 text-amber-900'
-            : voiceState === 'speaking'
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-            : voiceState === 'processing'
-            ? 'bg-orange-50 border-orange-200 text-orange-900'
-            : 'bg-slate-50 border-slate-200 text-slate-600'
-        }`}
-      >
+      {/* ── Voice Status Bar ── */}
+      <div className="px-4 py-2 bg-zinc-50 border-b border-zinc-900/[0.06] flex items-center justify-between text-[11px] font-mono text-zinc-600">
         <div className="flex items-center gap-2">
-          {voiceState === 'listening' ? (
-            <div className="flex items-center gap-1">
-              <span className="w-1.5 h-3 bg-amber-500 rounded-full animate-pulse" />
-              <span className="w-1.5 h-4 bg-amber-600 rounded-full animate-pulse delay-75" />
-              <span className="w-1.5 h-2.5 bg-amber-500 rounded-full animate-pulse delay-150" />
-            </div>
-          ) : voiceState === 'speaking' ? (
-            <Volume2 className="w-4 h-4 text-emerald-600 animate-bounce" />
-          ) : (
-            <span className="w-2 h-2 rounded-full bg-slate-400" />
-          )}
-
-          <span className="font-mono text-[11px] font-semibold">
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              voiceState === 'idle' ? 'bg-zinc-400' : 'bg-zinc-950 animate-pulse'
+            }`}
+          />
+          <span className="uppercase tracking-[0.06em]">
             {voiceState === 'listening'
-              ? 'LISTENING — Speak your command...'
+              ? 'Listening...'
               : voiceState === 'speaking'
-              ? 'NOVA SPEAKING — Click Mic for Barge-In'
+              ? 'Speaking · Tap mic to interrupt'
               : voiceState === 'processing'
-              ? 'REASONING OVER SIGNALS...'
-              : 'VOICE AGENT IDLE'}
+              ? 'Reasoning...'
+              : 'Voice ready'}
           </span>
         </div>
-
-        <div className="flex items-center gap-2 font-mono text-[10px] text-slate-500">
-          <span>Latency: {voiceLatencyMs || 142}ms</span>
-        </div>
+        <span className="text-zinc-400 nv-tabular">{voiceLatencyMs || 142} ms</span>
       </div>
 
       {/* ── Message Log ── */}
@@ -244,111 +218,105 @@ export const NovaCopilot: React.FC = () => {
               msg.sender === 'user' ? 'items-end' : 'items-start'
             }`}
           >
-            <div className="flex items-center gap-2 text-[10px] text-slate-400 font-mono mb-1">
-              <span>{msg.sender === 'user' ? 'Operator' : 'NOVA Agent'}</span>
-              <span>•</span>
+            <div className="flex items-center gap-2 text-[10px] text-zinc-400 font-mono mb-1">
+              <span>{msg.sender === 'user' ? 'Operator' : 'NOVA'}</span>
+              <span>·</span>
               <span>{msg.timestamp}</span>
               {msg.sender === 'nova' && (
                 <button
                   onClick={() => handlePlayMessageVoice(msg.id, msg.text)}
-                  title={currentlySpeakingMsgId === msg.id && voiceState === 'speaking' ? 'Stop Audio' : 'Speak Message Aloud'}
-                  className="ml-1 p-1 hover:text-orange-600 rounded hover:bg-slate-200/50 transition-colors cursor-pointer"
+                  title={
+                    currentlySpeakingMsgId === msg.id && voiceState === 'speaking'
+                      ? 'Stop audio'
+                      : 'Speak message'
+                  }
+                  className="ml-0.5 p-0.5 hover:text-zinc-950 transition-colors cursor-pointer"
                 >
                   {currentlySpeakingMsgId === msg.id && voiceState === 'speaking' ? (
-                    <Square className="w-3 h-3 text-red-500 fill-red-500" />
+                    <Square className="w-3 h-3 text-zinc-950 fill-zinc-950" />
                   ) : (
-                    <Volume2 className="w-3 h-3 text-slate-500 hover:text-orange-600" />
+                    <Volume2 className="w-3 h-3 text-zinc-400 hover:text-zinc-950" />
                   )}
                 </button>
               )}
             </div>
 
             <div
-              className={`p-3 rounded-xl max-w-[92%] leading-relaxed ${
+              className={`px-3.5 py-2.5 rounded-[18px] max-w-[92%] leading-relaxed ${
                 msg.sender === 'user'
-                  ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white font-medium rounded-tr-none shadow-xs'
-                  : 'bg-slate-100 border border-slate-200 text-slate-800 rounded-tl-none'
+                  ? 'bg-zinc-950 text-white rounded-tr-sm'
+                  : 'bg-zinc-100 border border-zinc-900/[0.06] text-zinc-800 rounded-tl-sm'
               }`}
             >
               <p className="whitespace-pre-wrap">{msg.text}</p>
             </div>
 
-            {/* Structured Recommendation Card */}
             {msg.recommendation && (
-              <div className="mt-2.5 w-full bg-white border border-orange-300 rounded-xl p-3.5 shadow-xs space-y-2.5">
-                <div className="flex items-center justify-between border-b border-orange-100 pb-2">
-                  <div className="flex items-center gap-1.5 text-orange-900 font-bold text-xs">
-                    <ShieldCheck className="w-4 h-4 text-orange-600" />
-                    <span>MITIGATION ADVISORY ACTION</span>
+              <div className="mt-2.5 w-full bg-white border border-zinc-900/15 rounded-[20px] p-4 space-y-3 shadow-sm">
+                <div className="flex items-center justify-between border-b border-zinc-900/[0.06] pb-2">
+                  <div className="flex items-center gap-1.5 text-zinc-950 font-semibold text-[11px] uppercase tracking-[0.06em]">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Advisory Action</span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                      HUMAN-IN-THE-LOOP
-                    </span>
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 border border-orange-200">
-                      Confidence: {msg.recommendation.confidencePercent}%
-                    </span>
-                  </div>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-zinc-950 text-white nv-tabular">
+                    {msg.recommendation.confidencePercent}% conf
+                  </span>
                 </div>
 
-                <div className="text-xs font-semibold text-slate-900">
+                <div className="text-xs font-medium text-zinc-900">
                   {msg.recommendation.actionTitle}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-slate-600 bg-slate-50 p-2 rounded border border-slate-200">
-                  <div>Qdrant Evidence: {msg.recommendation.evidenceCount} docs</div>
-                  <div>Live Telemetry: {msg.recommendation.correlatedSignalsCount} sensors</div>
+                <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-zinc-600 bg-zinc-50 p-2.5 rounded-xl border border-zinc-900/[0.06]">
+                  <div>Evidence: {msg.recommendation.evidenceCount} docs</div>
+                  <div>Telemetry: {msg.recommendation.correlatedSignalsCount} signals</div>
                 </div>
 
                 {msg.recommendation.approved ? (
-                  <div className="p-2 rounded bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Mitigation Approved & Applied Successfully</span>
+                  <div className="px-3 py-2 rounded-xl bg-zinc-950 text-white text-xs font-medium flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Approved & Applied</span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 pt-1">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      className="w-full bg-orange-600 hover:bg-orange-700 text-white"
-                      onClick={() => approveRecommendation()}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                      Approve & Execute Mitigation
-                    </Button>
-                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="w-full"
+                    icon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                    onClick={() => approveRecommendation()}
+                  >
+                    Approve Mitigation
+                  </Button>
                 )}
               </div>
             )}
           </div>
         ))}
 
-        {/* Interim speech recognition feedback */}
         {interimText && (
-          <div className="flex items-center gap-2 text-xs font-mono text-amber-700 p-2 bg-amber-50 rounded-lg border border-amber-200 animate-pulse">
-            <Mic className="w-3.5 h-3.5 text-amber-600" />
-            <span>&ldquo;{interimText}...&rdquo;</span>
+          <div className="flex items-center gap-2 text-xs font-mono text-zinc-700 p-2.5 bg-zinc-100 rounded-xl border border-zinc-200">
+            <Mic className="w-3.5 h-3.5 text-zinc-900" />
+            <span>“{interimText}...”</span>
           </div>
         )}
 
         {streaming && (
-          <div className="flex items-center gap-2 text-xs font-mono text-orange-600 p-2 bg-orange-50 rounded-lg border border-orange-200">
-            <span className="w-2 h-2 rounded-full bg-orange-500 animate-ping" />
-            <span>Correlating plant telemetry, RAG memory & ML models...</span>
+          <div className="flex items-center gap-2 text-xs font-mono text-zinc-600 p-2.5 bg-zinc-50 rounded-xl border border-zinc-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-zinc-950 animate-ping" />
+            <span>Correlating telemetry, memory, and models...</span>
           </div>
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      {/* ── Quick Operator Voice Queries ── */}
-      <div className="px-3 py-2 bg-slate-100/70 border-t border-slate-200 flex items-center gap-1.5 overflow-x-auto text-[11px] font-mono">
-        <span className="text-slate-400 shrink-0">Quick:</span>
+      {/* ── Quick Prompts ── */}
+      <div className="px-4 py-2.5 border-t border-zinc-900/[0.06] flex items-center gap-1.5 overflow-x-auto text-[11px]">
         {quickPrompts.map((qp, idx) => (
           <button
             key={idx}
             onClick={() => handleSend(qp.prompt)}
-            className="px-2.5 py-1 rounded bg-white hover:bg-orange-50 hover:text-orange-700 hover:border-orange-300 border border-slate-200 text-slate-700 shrink-0 transition-colors shadow-2xs cursor-pointer"
+            className="px-3 py-1 rounded-full bg-white hover:bg-zinc-950 hover:text-white border border-zinc-200 text-zinc-700 shrink-0 transition-colors cursor-pointer"
           >
             {qp.label}
           </button>
@@ -356,64 +324,60 @@ export const NovaCopilot: React.FC = () => {
       </div>
 
       {/* ── Bottom Input & Voice Control ── */}
-      <div className="p-3 border-t border-slate-200 bg-slate-50">
+      <div className="p-3.5 border-t border-zinc-900/[0.06] bg-white/70">
         <div className="flex items-center gap-2">
-          {/* Voice Mic / Barge-In Button */}
           <button
             onClick={handleVoiceToggle}
             title={
               voiceState === 'speaking'
-                ? 'Barge-In (Click to interrupt NOVA)'
+                ? 'Interrupt NOVA'
                 : voiceState === 'listening'
-                ? 'Click to stop listening'
-                : 'Click to speak to NOVA'
+                ? 'Stop listening'
+                : 'Speak to NOVA'
             }
-            className={`p-2.5 rounded-xl border transition-all cursor-pointer shadow-xs ${
-              voiceState === 'speaking'
-                ? 'bg-red-500 hover:bg-red-600 text-white border-red-600 animate-pulse'
-                : voiceState === 'listening'
-                ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-600 ring-4 ring-amber-200'
-                : 'bg-white hover:bg-orange-50 text-slate-700 border-slate-300 hover:border-orange-300'
+            className={`w-10 h-10 rounded-full border flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+              voiceState === 'speaking' || voiceState === 'listening'
+                ? 'bg-zinc-950 text-white border-zinc-950'
+                : 'bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-300'
             }`}
           >
             {voiceState === 'speaking' ? (
-              <Square className="w-4 h-4 fill-white" />
+              <Square className="w-3.5 h-3.5 fill-white" />
             ) : voiceState === 'listening' ? (
               <MicOff className="w-4 h-4" />
             ) : (
-              <Mic className="w-4 h-4 text-orange-600" />
+              <Mic className="w-4 h-4" />
             )}
           </button>
 
-          {/* Text Input */}
           <input
             type="text"
             placeholder={
               voiceState === 'speaking'
-                ? 'NOVA is speaking (press Mic to interrupt)...'
+                ? 'Speaking (tap mic to interrupt)...'
                 : voiceState === 'listening'
-                ? 'Listening to microphone...'
-                : 'Ask NOVA or speak via microphone...'
+                ? 'Listening...'
+                : 'Ask NOVA...'
             }
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-orange-500 font-sans shadow-2xs"
+            className="flex-1 bg-white border border-zinc-200 rounded-full px-4 py-2.5 text-xs text-zinc-950 placeholder-zinc-400 focus:outline-none focus:border-zinc-950"
           />
 
-          {/* Send button */}
           <button
             onClick={() => handleSend()}
             disabled={!inputVal.trim() && !interimText}
-            className="p-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-40 text-white cursor-pointer transition-colors shadow-xs"
+            aria-label="Send message"
+            className="w-10 h-10 rounded-full bg-zinc-950 hover:bg-zinc-800 disabled:opacity-35 text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
             <Send className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 mt-2 px-1">
-          <span>Push-to-Talk · Barge-In Interrupt · Gnani Timbre-v2.5</span>
-          <span className="text-emerald-600 font-semibold">● Audio Bridge Live</span>
+        <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400 mt-2 px-2">
+          <span>Push-to-Talk · Barge-In</span>
+          <span className="text-zinc-600">Audio Ready</span>
         </div>
       </div>
     </div>

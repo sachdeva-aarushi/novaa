@@ -16,30 +16,30 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const sizeClasses = {
-    sm: 'px-2.5 py-1 text-xs gap-1.5',
-    md: 'px-3.5 py-1.5 text-sm gap-2',
-    lg: 'px-5 py-2.5 text-base gap-2.5',
+    sm: 'px-3 py-1.5 text-xs gap-1.5',
+    md: 'px-4 py-2 text-xs gap-2',
+    lg: 'px-5 py-2.5 text-sm gap-2.5',
   }
 
   const variantClasses = {
     primary:
-      'bg-orange-500 hover:bg-orange-600 text-white font-medium shadow-none active:translate-y-px border border-orange-600/30',
+      'bg-zinc-950 hover:bg-zinc-800 text-white font-medium border border-zinc-950 shadow-[0_8px_18px_-10px_rgba(0,0,0,0.45)] active:translate-y-px',
     secondary:
-      'bg-slate-100 hover:bg-slate-200 text-slate-800 font-medium border border-slate-200 shadow-none',
+      'bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-medium border border-zinc-200',
     outline:
-      'bg-white hover:bg-slate-50 text-slate-700 font-medium border border-slate-300 shadow-none',
+      'bg-white hover:bg-zinc-50 text-zinc-800 font-medium border border-zinc-300',
     danger:
-      'bg-red-600 hover:bg-red-700 text-white font-medium shadow-none border border-red-700',
+      'bg-zinc-950 hover:bg-zinc-800 text-white font-semibold border border-zinc-950 ring-1 ring-zinc-950/20',
     ghost:
-      'bg-transparent hover:bg-slate-100 text-slate-600 font-medium',
+      'bg-transparent hover:bg-zinc-900/[0.06] text-zinc-600 hover:text-zinc-950 font-medium',
     nova:
-      'bg-[#1E293B] hover:bg-slate-800 text-white font-medium shadow-none active:translate-y-px border border-slate-800',
+      'bg-zinc-950 hover:bg-zinc-800 text-white font-medium border border-zinc-950 shadow-[0_8px_18px_-10px_rgba(0,0,0,0.45)] active:translate-y-px',
   }
 
   return (
     <button
       disabled={disabled}
-      className={`inline-flex items-center justify-center rounded-md font-sans transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+      className={`inline-flex items-center justify-center rounded-full font-sans transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
         sizeClasses[size]
       } ${variantClasses[variant]} ${className}`}
       {...props}

@@ -1,14 +1,10 @@
 import React, { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Layers,
   ArrowRight,
   CheckCircle2,
   AlertTriangle,
-  RefreshCw,
   Shield,
-  AlertOctagon,
-  Activity,
   Cpu,
   Sparkles,
 } from 'lucide-react'
@@ -27,24 +23,19 @@ export const CommandCenterPage: React.FC = () => {
   const equipmentList = useEquipmentList()
   const alerts = useRealtimeStore((s) => s.alerts)
   const compoundAnomalies = useRealtimeStore((s) => s.compoundAnomalies)
-  const activeIncident = useRealtimeStore((s) => s.activeIncident)
-  const simulatorMode = useRealtimeStore((s) => s.simulatorMode)
   const selectEquipment = useRealtimeStore((s) => s.selectEquipment)
   const openCopilot = useRealtimeStore((s) => s.openCopilot)
   const approveRecommendation = useRealtimeStore((s) => s.approveRecommendation)
   const fetchLivePlantData = useRealtimeStore((s) => s.fetchLivePlantData)
-  const isLiveLoading = useRealtimeStore((s) => s.isLiveLoading)
   const isActionLoading = useRealtimeStore((s) => s.isActionLoading)
   const actionError = useRealtimeStore((s) => s.actionError)
 
-  // Polling hook: fetch live backend data on mount & every 5 seconds
   useEffect(() => {
     fetchLivePlantData()
     const interval = setInterval(fetchLivePlantData, 5000)
     return () => clearInterval(interval)
   }, [fetchLivePlantData])
 
-  // Top risk equipment sorted descending
   const topRiskEquipment = [...equipmentList]
     .sort((a, b) => b.riskScore - a.riskScore)
     .slice(0, 5)
@@ -56,24 +47,15 @@ export const CommandCenterPage: React.FC = () => {
     let targetBay = bayId
     if (!targetBay && equipmentId) {
       const eq = equipmentList.find((e) => e.id === equipmentId || e.tag === equipmentId)
-      if (eq) {
-        targetBay = eq.bayId
-      }
+      if (eq) targetBay = eq.bayId
     }
-    if (!targetBay) {
-      targetBay = 'bay-3'
-    }
+    if (!targetBay) targetBay = 'bay-3'
 
     const normalizedBayId = targetBay.toLowerCase().replace(/\s+/g, '-')
-
-    // Directly lead to the specific bay in 3D Digital Twin
     useTwinStore.getState().inspectBay(normalizedBayId, equipmentId)
 
-    if (equipmentId) {
-      selectEquipment(equipmentId)
-    }
+    if (equipmentId) selectEquipment(equipmentId)
     useRealtimeStore.getState().selectBay(normalizedBayId)
-
     navigate('/digital-twin')
   }
 
@@ -85,111 +67,35 @@ export const CommandCenterPage: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-10 font-sans">
-      {/* ── 0. Simulator Demonstration & Incident Injection Bar ── */}
-      <SimulationControlBar />
-
-      {/* ── 1. Plant Status Banner ── */}
-      <div
-        className={`p-5 rounded-xl border shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-          riskOverview.plantStatus === 'Critical'
-            ? 'bg-red-50/70 border-red-200'
-            : riskOverview.plantStatus === 'Degraded'
-            ? 'bg-orange-50/70 border-orange-200'
-            : 'bg-emerald-50/70 border-emerald-200'
-        }`}
-      >
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span
-              className={`w-3 h-3 rounded-full ${
-                riskOverview.plantStatus === 'Critical'
-                  ? 'bg-red-500'
-                  : riskOverview.plantStatus === 'Degraded'
-                  ? 'bg-orange-500'
-                  : 'bg-emerald-500'
-              }`}
-            />
-            <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-              NOVA Plant Command Center — Olefins Production Unit
-            </h1>
-          </div>
-          <p className="text-xs text-slate-600 font-sans">
-            {simulatorMode === 'INCIDENT' && activeIncident
-              ? `Demonstration Incident Active: ${activeIncident.title} (${activeIncident.asset_id} in ${activeIncident.bay_name}). Risk elevated by physics disturbance.`
-              : riskOverview.plantStatus === 'Degraded'
-              ? 'Multi-signal thermal anomaly detected. Immediate operator intervention recommended.'
-              : riskOverview.plantStatus === 'Critical'
-              ? 'Critical process alarm trip active. Safety interlocks engaged. Immediate shift supervision intervention required.'
-              : 'All plant systems operating within nominal steady-state safety deadbands. Live physics running without anomalies.'}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3 shrink-0">
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() =>
-              openCopilot({
-                tag: 'F-301A',
-                prompt:
-                  'Command Center Briefing: Explain active compound anomaly in Bay 3 and recommended procedure.',
-              })
-            }
-          >
-            <span>Ask NOVA to Brief Shift</span>
-          </Button>
-
-          <Button
-            variant="outline"
-            size="md"
-            onClick={() => handleInspectEquipment(undefined, 'bay-3')}
-          >
-            <Layers className="w-4 h-4 mr-1.5 text-slate-700" />
-            <span>Open 3D Live Twin</span>
-          </Button>
-
-          <button
-            onClick={() => fetchLivePlantData()}
-            title="Refresh from Backend"
-            className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-white transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLiveLoading ? 'animate-spin text-orange-500' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* SafetyGuard Block or Action Failure Alert */}
+    <div className="space-y-5 max-w-[1440px] mx-auto pb-8">
+      {/* ── SafetyGuard / Decision Error Banner ── */}
       {actionError && (
-        <div className="p-3.5 bg-red-50 border border-red-300 rounded-xl text-xs text-red-900 flex items-start gap-2.5 shadow-xs">
-          <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+        <div className="nv-dark-card rounded-[20px] p-4 text-xs flex items-start gap-3">
+          <AlertTriangle className="w-4 h-4 text-white shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <div className="font-bold text-red-900">SafetyGuard Block / Decision Validation Error</div>
-            <p className="text-red-800">{actionError}</p>
+            <div className="font-semibold text-white">SafetyGuard Block / Validation Error</div>
+            <p className="text-zinc-300">{actionError}</p>
           </div>
         </div>
       )}
 
-      {/* ── 2. Top Metric Cards (StatCard Theme) ── */}
+      {/* ── KPI Row (Black Emphasis + Floating Glass Cards) ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           variant="navy"
           label="Overall Plant Risk"
           value={`${riskOverview.overallScore}/100`}
-          unit="Index"
-          icon={<Shield className="w-5 h-5 text-white" />}
-          trendDelta={riskOverview.overallScore > 40 ? 'High Risk Regime' : 'Nominal Margin'}
-          trendDirection={riskOverview.overallScore > 40 ? 'up' : 'down'}
+          unit="idx"
+          icon={<Shield className="w-4 h-4" strokeWidth={1.75} />}
+          trendDelta={riskOverview.overallScore > 40 ? 'Elevated' : 'Nominal'}
           subtext="Target < 25"
         />
         <StatCard
-          variant="gold"
-          label="Active Critical Alerts"
+          variant="default"
+          label="Critical Alerts"
           value={activeAlerts.filter((a) => a.severity === 'critical').length}
-          unit="Urgent"
-          icon={<AlertOctagon className="w-5 h-5 text-slate-950" />}
+          unit="urgent"
           trendDelta={`${activeAlerts.length} total active`}
-          trendDirection={activeAlerts.length > 0 ? 'up' : 'neutral'}
           subtext="Olefins Unit"
         />
         <StatCard
@@ -197,87 +103,87 @@ export const CommandCenterPage: React.FC = () => {
           label="Equipment at Risk"
           value={riskOverview.atRiskCount}
           unit={`/ ${riskOverview.totalCount}`}
-          icon={<Activity className="w-5 h-5 text-slate-900" />}
-          trendDelta="Deterministic ML"
-          trendDirection="neutral"
+          trendDelta="Deterministic"
           subtext="High & Critical"
         />
         <StatCard
-          variant="teal"
-          label="Monitored Subsystems"
+          variant="default"
+          label="Monitored Bays"
           value="6/6"
-          unit="Bays"
-          icon={<Cpu className="w-5 h-5 text-white" />}
-          subtext="100% telemetry online"
+          unit="online"
+          icon={<Cpu className="w-4 h-4" strokeWidth={1.75} />}
+          trendDelta="100%"
+          subtext="Telemetry active"
         />
       </div>
 
-      {/* ── 3. High-Value Compound Anomaly Correlation Card ── */}
+      {/* ── Compound Anomaly Correlation Panel ── */}
       {criticalAnomaly ? (
-        <Card variant="accent" className="border-orange-300">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-orange-200">
-            <div className="space-y-0.5">
+        <Card variant="accent">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-zinc-900/[0.06]">
+            <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-red-100 text-red-800 border border-red-200 uppercase">
-                  Compound Anomaly Correlation
+                <span className="text-[10px] font-mono font-medium px-2.5 py-0.5 rounded-full bg-zinc-950 text-white uppercase tracking-[0.08em]">
+                  Compound Correlation
                 </span>
-                <span className="text-xs font-mono text-slate-500">
-                  Bay 3 • Correlation Score: <strong>{(criticalAnomaly.correlationScore * 100).toFixed(0)}%</strong>
+                <span className="text-xs font-mono text-zinc-500 nv-tabular">
+                  Bay 3 · {(criticalAnomaly.correlationScore * 100).toFixed(0)}% score
                 </span>
               </div>
-              <h2 className="text-sm font-bold text-slate-900">
+              <h2 className="text-xl font-normal text-zinc-950">
                 {criticalAnomaly.title}
               </h2>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="primary"
                 size="sm"
                 disabled={isActionLoading}
+                icon={<CheckCircle2 className={`w-3.5 h-3.5 ${isActionLoading ? 'animate-spin' : ''}`} />}
                 onClick={() => approveRecommendation()}
               >
-                <CheckCircle2 className={`w-3.5 h-3.5 mr-1 ${isActionLoading ? 'animate-spin' : ''}`} />
-                {isActionLoading ? 'Submitting to Runtime...' : 'Approve Recommended Mitigation'}
+                {isActionLoading ? 'Submitting...' : 'Approve Mitigation'}
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => handleInspectEquipment('F-301A', criticalAnomaly?.bayId || 'bay-3')}
               >
-                Inspect in 3D Twin
+                Inspect 3D Twin
               </Button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-3 text-xs">
-            {/* Plain-Language AI Explanation */}
-            <div className="lg:col-span-2 space-y-2">
-              <div className="text-[11px] font-mono font-semibold uppercase text-slate-500 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-orange-500" />
-                <span>NOVA Cross-Unit Correlation Explanation</span>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 pt-4 text-xs">
+            <div className="lg:col-span-2 space-y-3">
+              <div className="text-[10px] tracking-[0.1em] uppercase text-zinc-500 font-medium flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-zinc-900" strokeWidth={1.75} />
+                <span>Cross-Unit Correlation Reasoning</span>
               </div>
-              <p className="text-slate-700 leading-relaxed bg-white p-3 rounded-lg border border-orange-200 shadow-2xs font-sans">
+              <p className="text-zinc-700 leading-relaxed bg-zinc-50 p-4 rounded-2xl border border-zinc-900/[0.06]">
                 {criticalAnomaly.novaExplanation}
               </p>
-              <div className="p-2.5 rounded bg-orange-50/60 border border-orange-200 text-slate-800 font-mono text-[11px]">
-                <strong>Recommended Action:</strong> {criticalAnomaly.recommendedMitigation}
+              <div className="p-3.5 rounded-2xl bg-zinc-950 text-zinc-100 text-[12px] leading-relaxed">
+                <span className="text-zinc-400 uppercase tracking-[0.08em] text-[10px] mr-2">
+                  Recommended
+                </span>
+                {criticalAnomaly.recommendedMitigation}
               </div>
             </div>
 
-            {/* Correlated Signals Column */}
-            <div className="space-y-1.5">
-              <div className="text-[11px] font-mono font-semibold uppercase text-slate-500">
-                Correlated Signal Deviations
+            <div className="space-y-2">
+              <div className="text-[10px] tracking-[0.1em] uppercase text-zinc-500 font-medium">
+                Correlated Signals
               </div>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 {criticalAnomaly.signals.map((sig, idx) => (
                   <div
                     key={idx}
-                    className="p-2 rounded bg-white border border-slate-200 flex items-center justify-between text-[11px] font-mono"
+                    className="px-3.5 py-2.5 rounded-2xl bg-white border border-zinc-900/[0.06] flex items-center justify-between text-[11px] font-mono nv-tabular"
                   >
-                    <span className="text-slate-600">{sig.name}</span>
-                    <span className="font-bold text-red-600">{sig.value} (▲)</span>
+                    <span className="text-zinc-600">{sig.name}</span>
+                    <span className="font-semibold text-zinc-950">{sig.value}</span>
                   </div>
                 ))}
               </div>
@@ -285,81 +191,67 @@ export const CommandCenterPage: React.FC = () => {
           </div>
         </Card>
       ) : (
-        <Card variant="default" className="border-emerald-200 bg-emerald-50/40">
-          <div className="flex items-center gap-2 text-emerald-800 text-xs font-semibold py-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>All monitored plant units are operating within nominal baseline parameters. No active compound anomalies.</span>
-          </div>
-        </Card>
+        <div className="nv-glass rounded-[22px] px-5 py-3.5 flex items-center gap-2.5 text-zinc-700 text-xs">
+          <CheckCircle2 className="w-4 h-4 text-zinc-900 shrink-0" strokeWidth={1.75} />
+          <span>All monitored plant units are within nominal baseline parameters. No active compound anomalies.</span>
+        </div>
       )}
 
-      {/* ── 4. Main Two-Column Layout: Top Risk Equipment + Live Alert Stream ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Top Risk Equipment Table */}
-        <div className="lg:col-span-2 space-y-4">
+      {/* ── Main Two-Column Grid ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2">
           <Card>
             <CardHeader
-              title="Top Risk Equipment Items"
-              subtitle="Ranked by compound risk score & real-time sensor divergence"
+              title="Top Risk Equipment"
+              subtitle="Ranked by compound risk index and live sensor divergence"
               action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => navigate('/equipment')}
-                >
+                <Button variant="outline" size="sm" onClick={() => navigate('/equipment')}>
                   View All ({equipmentList.length})
                 </Button>
               }
             />
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs font-sans">
+              <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-[11px] font-mono text-slate-500 uppercase tracking-wider">
-                    <th className="py-2.5 px-3">Equipment</th>
-                    <th className="py-2.5 px-3">Bay</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3">Risk Tier</th>
-                    <th className="py-2.5 px-3">Key Telemetry</th>
-                    <th className="py-2.5 px-3 text-right">Actions</th>
+                  <tr className="border-b border-zinc-900/[0.06]">
+                    <th className="py-2.5 px-3 font-medium">Equipment</th>
+                    <th className="py-2.5 px-3 font-medium">Bay</th>
+                    <th className="py-2.5 px-3 font-medium">Status</th>
+                    <th className="py-2.5 px-3 font-medium">Risk Tier</th>
+                    <th className="py-2.5 px-3 font-medium">Telemetry</th>
+                    <th className="py-2.5 px-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-zinc-900/[0.05]">
                   {topRiskEquipment.map((item) => {
                     const tier = getRiskState(item)
                     return (
-                      <tr
-                        key={item.id}
-                        className="hover:bg-slate-50/80 transition-colors group"
-                      >
-                        <td className="py-3 px-3">
-                          <div className="font-mono font-bold text-slate-900">
-                            {item.tag}
-                          </div>
-                          <div className="text-[11px] text-slate-500">{item.name}</div>
+                      <tr key={item.id} className="hover:bg-zinc-900/[0.025] transition-colors">
+                        <td className="py-3.5 px-3">
+                          <div className="font-mono font-semibold text-zinc-950">{item.tag}</div>
+                          <div className="text-[11px] text-zinc-500">{item.name}</div>
                         </td>
-                        <td className="py-3 px-3 font-mono text-slate-600">
-                          {item.bayId}
-                        </td>
-                        <td className="py-3 px-3">
+                        <td className="py-3.5 px-3 font-mono text-zinc-600">{item.bayId}</td>
+                        <td className="py-3.5 px-3">
                           <StatusBadge status={item.status} />
                         </td>
-                        <td className="py-3 px-3">
+                        <td className="py-3.5 px-3">
                           <RiskBadge tier={tier} score={item.riskScore} />
                         </td>
-                        <td className="py-3 px-3 font-mono text-slate-700">
+                        <td className="py-3.5 px-3 font-mono text-zinc-800 nv-tabular">
                           {item.telemetry.temperature !== undefined ? (
                             <div>{item.telemetry.temperature.toFixed(1)}°C</div>
                           ) : (
-                            <span className="text-slate-400">Nominal</span>
+                            <span className="text-zinc-400">Nominal</span>
                           )}
                           {item.telemetry.vibration !== undefined && (
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-zinc-500">
                               {item.telemetry.vibration.toFixed(2)} mm/s
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-3 text-right">
+                        <td className="py-3.5 px-3 text-right">
                           <div className="flex items-center justify-end gap-1.5">
                             <Button
                               variant="outline"
@@ -368,14 +260,13 @@ export const CommandCenterPage: React.FC = () => {
                             >
                               Inspect 3D
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-orange-600 hover:text-orange-700 hover:bg-orange-50"
+                            <button
                               onClick={() => handleAskNova(item.tag)}
+                              title={`Ask NOVA about ${item.tag}`}
+                              className="w-8 h-8 rounded-full hover:bg-zinc-900/[0.06] flex items-center justify-center text-zinc-600 hover:text-zinc-950 transition-colors cursor-pointer"
                             >
-                              <Sparkles className="w-3.5 h-3.5" />
-                            </Button>
+                              <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -387,64 +278,62 @@ export const CommandCenterPage: React.FC = () => {
           </Card>
         </div>
 
-        {/* Right Col: Live Alert Stream */}
-        <div className="space-y-4">
+        <div>
           <Card>
             <CardHeader
               title="Live Alert Stream"
-              subtitle="Real-time predictive alarms from backend"
+              subtitle="Real-time predictive alarms"
               action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => navigate('/alerts')}
-                >
+                <Button variant="outline" size="sm" onClick={() => navigate('/alerts')}>
                   All Alerts
                 </Button>
               }
             />
 
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {activeAlerts.length > 0 ? (
                 activeAlerts.map((alert) => (
                   <div
                     key={alert.id}
                     onClick={() => handleInspectEquipment(alert.equipmentId)}
-                    className="p-3 rounded-lg border border-slate-200 bg-white hover:border-orange-300 hover:shadow-xs transition-all cursor-pointer space-y-1.5"
+                    className="p-3.5 rounded-2xl border border-zinc-900/[0.07] bg-white/80 hover:border-zinc-900/25 hover:bg-white transition-all cursor-pointer space-y-1.5"
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <AlertSeverityBadge severity={alert.severity} />
-                        <span className="font-mono font-bold text-xs text-slate-900">
+                        <span className="font-mono font-semibold text-xs text-zinc-950 truncate">
                           {alert.equipmentTag}
                         </span>
                       </div>
-                      <span className="text-[10px] font-mono text-slate-400">
+                      <span className="text-[10px] font-mono text-zinc-400 nv-tabular shrink-0">
                         {alert.timestamp}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-700 line-clamp-2 leading-relaxed font-sans">
+                    <p className="text-xs text-zinc-700 line-clamp-2 leading-relaxed">
                       {alert.title}
                     </p>
 
-                    <div className="text-[11px] font-mono text-slate-500 pt-1 flex items-center justify-between">
+                    <div className="text-[11px] font-mono text-zinc-500 pt-1 flex items-center justify-between">
                       <span>{alert.bayId}</span>
-                      <span className="text-orange-600 flex items-center gap-0.5">
+                      <span className="text-zinc-900 font-medium flex items-center gap-0.5">
                         Inspect <ArrowRight className="w-3 h-3" />
                       </span>
                     </div>
                   </div>
                 ))
               ) : (
-                <div className="p-4 text-center text-xs text-slate-500 font-mono">
-                  No active alarms recorded on backend.
+                <div className="py-10 text-center text-xs text-zinc-400">
+                  No active alarms recorded.
                 </div>
               )}
             </div>
           </Card>
         </div>
       </div>
+
+      {/* ── Simulation Control Console (Dark Floating Bar) ── */}
+      <SimulationControlBar />
     </div>
   )
 }
