@@ -37,6 +37,29 @@ When relevant conditions are detected, NOVA creates an operational case, assembl
 
 Its supervisory workflows monitor developing conditions, correlate multiple signals, manage alert escalation and support post-incident learning. Operators receive structured advisories through the web interface and voice-enabled copilot, with supporting evidence and traceable reasoning.
 
+## Screenshots & Product Walkthrough
+
+### Interactive 3D Plant Twin
+Explore the industrial facility through an interactive 3D representation with equipment-level visualization and risk indicators.
+
+![NOVA 3D Plant Twin](assets/screenshots/plant_twin.jpeg)
+
+### Equipment Intelligence
+Inspect individual assets, monitor sensor readings, view operating conditions and explore their corresponding 3D equipment models.
+
+![NOVA Equipment Intelligence](assets/screenshots/equipment_intelligence.jpeg)
+
+### Risk Detection
+Immediately alerts the supervisor to abnormal plant conditions with supporting evidence and suggested actions.
+
+
+![NOVA Risk Detection](assets/screenshots/risk_detection.jpeg)
+
+### NOVA Copilot
+Investigate operational abnormalities, retrieve supporting evidence, understand potential causes and review advisory actions through NOVA's conversational interface.
+
+![NOVA Copilot](assets/screenshots/nova_copilot.jpeg)
+
 **Detect the deviation, understand the context, evaluate the risk and support the human decision.**
 
 ## Core Features
