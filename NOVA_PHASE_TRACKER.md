@@ -2,7 +2,7 @@
 
 **Baseline:** Fresh repository copy from the audited NOVA codebase (2026-12-25)
 **Strategy:** Partial architectural reconstruction around the NOVA Industrial v2 foundations
-**Current status:** Phase 8 — COMPLETE (compound hazard correlation, AlertManager dedup + escalation bypass, trace_id propagation, SafetyGuard enforcement, and operator-verified debrief write-back verified on Windows)
+**Current status:** Phase 9 — COMPLETE (OLS trend prediction, cross-asset Pearson correlation, reproducible historical replay, and sandboxed counterfactual simulation verified on Windows)
 **Status vocabulary:** `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`
 
 > Do not mark a task `DONE` without recording the command/test/demo evidence. The audit's 556 collected tests are not equivalent to 556 passing tests. At audit time, 51 targeted tests passed and 5 failed during fixture setup; frontend build and live external integrations were unverified.
@@ -250,17 +250,18 @@
 
 ### Tasks
 
-- [ ] Define sandboxed simulation state and explicit separation from live state.
-- [ ] Implement setpoint/permit scenario inputs with validation and bounds.
-- [ ] Add historical incident replay using stored episodes and telemetry.
-- [ ] Add cross-asset temporal/correlation analysis with evidence.
-- [ ] Compare baseline and counterfactual outcomes and explain assumptions/uncertainty.
+- [x] Define sandboxed simulation state and explicit separation from live state (`CounterfactualResult.live_state_mutated = False`, deep-copied snapshot in `backend/services/advanced_intelligence_service.py`).
+- [x] Implement setpoint/permit/mode scenario inputs with validation and bounds (`CounterfactualScenario`).
+- [x] Add reproducible historical incident replay using persisted cases, audit trails, and debriefs with deterministic SHA-256 `replay_digest`.
+- [x] Add cross-asset Pearson correlation across canonical topology pairs with explicit causality disclaimer.
+- [x] Compare baseline and counterfactual outcomes with explicit assumptions, confidence, uncertainty notes, and limitations.
+- [x] Expose Phase 9 REST endpoints (`GET /api/intelligence/predict`, `POST /api/intelligence/correlations`, `GET /api/intelligence/replay/{case_id}`, `POST /api/intelligence/counterfactual`).
 
 **Acceptance criteria**
 
-- [ ] Operators can run scenarios without mutating live plant state.
-- [ ] Every simulated result is labelled as simulated and includes assumptions.
-- [ ] Replay is reproducible from stored event/episode inputs.
+- [x] Operators can run scenarios without mutating live plant state (`test_counterfactual_simulation_never_mutates_live_plant_state`).
+- [x] Every simulated/predicted result is labelled clearly and includes assumptions, uncertainty, and honest `ml_model_status='UNAVAILABLE'`.
+- [x] Replay is reproducible from stored records (`test_historical_replay_is_deterministic_and_reproducible`).
 
 **Dependencies:** Phases 4 and 6.
 

@@ -48,6 +48,7 @@ from backend.api import (
     routes_runtime,
     routes_voice,
     routes_voice_command,
+    routes_advanced_intelligence,
     routes_autonomous,
     routes_simulator,
 )
@@ -468,6 +469,7 @@ app.include_router(factory_router)
 # Canonical industrial routes ------------------------------------------------
 app.include_router(routes_industrial.router)
 app.include_router(routes_autonomous.router)
+app.include_router(routes_advanced_intelligence.router)
 app.include_router(routes_simulator.router)
 
 # WebSocket routes -----------------------------------------------------------
