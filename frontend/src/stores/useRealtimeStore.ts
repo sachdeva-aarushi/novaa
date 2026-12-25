@@ -291,15 +291,8 @@ export const useRealtimeStore = create<RealtimeStoreState>((set, get) => ({
   isCopilotOpen: false,
   voiceState: 'idle',
   autoSpeakVoice: true,
-  voiceLatencyMs: 142,
-  copilotMessages: [
-    {
-      id: 'msg-init',
-      sender: 'nova',
-      text: 'Good day, Operator. NOVA Operational Intelligence is connected to plant telemetry. Inquire about any asset, alarm, or active compound anomaly.',
-      timestamp: new Date().toLocaleTimeString(),
-    },
-  ],
+  voiceLatencyMs: null,
+  copilotMessages: [],
   copilotStreaming: false,
   activeVoiceTranscript: '',
   toastNotifications: [],
@@ -421,7 +414,7 @@ export const useRealtimeStore = create<RealtimeStoreState>((set, get) => ({
                   : 0,
             },
           ],
-          historicalMatchCount: 2,
+          historicalMatchCount: 0,
           suggestedAction: `Inspect ${displayTag} process variables and verify safety margins.`,
         }
       })
@@ -446,20 +439,17 @@ export const useRealtimeStore = create<RealtimeStoreState>((set, get) => ({
           primaryEquipmentTag: primaryTag,
           bayId: getEquipmentBayId(primaryTag, ep.asset_id),
           severity: (ep.severity.toLowerCase() as AlertSeverity) || 'high',
-          correlationScore: ep.risk_assessment ? ep.risk_assessment.risk_score : 0.92,
-          signals: signals.length > 0 ? signals : [
-            { name: `${primaryTag} Temperature`, value: 'Elevated', trend: 'rising' },
-            { name: `${primaryTag} Vibration`, value: 'Elevated', trend: 'rising' },
-          ],
+          correlationScore: ep.risk_assessment ? ep.risk_assessment.risk_score : 0,
+          signals,
           novaExplanation:
             ep.summary ||
             (ep.root_causes && ep.root_causes.length > 0
               ? ep.root_causes.join('; ')
-              : 'Cross-unit process correlation indicates multi-signal deviation across operating boundaries.'),
+              : 'No automated explanation available yet.'),
           recommendedMitigation:
             ep.risk_assessment?.recommended_actions?.[0] ||
-            'Verify control margins, review SIMOPS constraints, and execute advisory mitigation procedure.',
-          confidence: 0.95,
+            'Review active telemetry and consult approved operating procedures.',
+          confidence: 0,
         }
       })
 
@@ -548,11 +538,11 @@ export const useRealtimeStore = create<RealtimeStoreState>((set, get) => ({
         systemHealth: {
           telemetryWs: 'connected',
           simulator: 'running',
-          aiPipelineLatencyMs: 85,
+          aiPipelineLatencyMs: 0,
           qdrantStatus: 'healthy',
           voiceEngineStatus: 'ready',
           lastSyncTimestamp: new Date().toISOString(),
-          signalsPerSecond: Object.keys(telemMap).length * 15 || 850,
+          signalsPerSecond: Object.keys(telemMap).length,
         },
       })
     } catch (err: unknown) {
@@ -784,10 +774,12 @@ export const useRealtimeStore = create<RealtimeStoreState>((set, get) => ({
           ? {
               actionTitle: response.recommended_actions[0],
               targetEquipmentTag: toDisplayTag(canonicalAssetId),
-              confidencePercent: 92,
-              evidenceCount: response.evidence_package?.evidence_items?.length || 1,
+              confidencePercent: Math.round(
+                ((response.evidence_package?.risk_assessment as any)?.confidence ?? 0) * 100
+              ),
+              evidenceCount: response.evidence_package?.evidence_items?.length || 0,
               correlatedSignalsCount:
-                Object.keys(response.evidence_package?.plant_state?.telemetry || {}).length || 2,
+                Object.keys(response.evidence_package?.plant_state?.telemetry || {}).length,
               approved: false,
             }
           : undefined,
@@ -980,11 +972,10 @@ export const useRealtimeStore = create<RealtimeStoreState>((set, get) => ({
           const novaMsg: CopilotMessage = {
             id: `nova-alert-${Date.now()}`,
             sender: 'nova',
-            text: `🚨 ${text}`,
+            text,
             timestamp: new Date().toLocaleTimeString(),
           }
           set((state) => ({
-            isCopilotOpen: true,
             copilotMessages: [...state.copilotMessages, novaMsg],
             activeVoiceTranscript: text,
             toastNotifications: [
@@ -992,7 +983,7 @@ export const useRealtimeStore = create<RealtimeStoreState>((set, get) => ({
               {
                 id: `toast-${Date.now()}`,
                 type: severity.toLowerCase() === 'critical' ? 'critical' : 'high',
-                title: '⚠️ NOVA AUTONOMOUS ALERT',
+                title: 'NOVA Autonomous Alert',
                 message: text,
               },
             ],
