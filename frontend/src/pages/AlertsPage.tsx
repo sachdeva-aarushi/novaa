@@ -65,6 +65,7 @@ export const AlertsPage: React.FC = () => {
       tag,
       prompt: `Explain root cause and mitigation steps for alert: "${alertTitle}" on ${tag}.`,
     })
+    navigate('/talk')
   }
 
   const activeAlertsCount = alerts.filter((a) => a.status !== 'RESOLVED').length

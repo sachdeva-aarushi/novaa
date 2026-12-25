@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Search,
   Sparkles,
@@ -38,6 +39,7 @@ interface HistoricalIncidentRecord {
 }
 
 export const HistoryPage: React.FC = () => {
+  const navigate = useNavigate()
   const [incidents, setIncidents] = useState<HistoricalIncidentRecord[]>([])
   const [selectedIncidentId, setSelectedIncidentId] = useState<string>('')
   const [searchQuery, setSearchQuery] = useState('')
@@ -133,6 +135,7 @@ export const HistoryPage: React.FC = () => {
       tag: currentIncident.equipmentTag,
       prompt: `Compare current incident on ${currentIncident.equipmentTag} with historical match ${currentIncident.id} (${currentIncident.similarityPercent}% similarity). Explain why the historical action succeeded and whether we should apply it now.`,
     })
+    navigate('/talk')
   }
 
   const handleApprove = async () => {

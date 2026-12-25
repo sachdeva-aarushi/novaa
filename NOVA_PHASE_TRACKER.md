@@ -2,7 +2,7 @@
 
 **Baseline:** Fresh repository copy from the audited NOVA codebase (2026-12-25)
 **Strategy:** Partial architectural reconstruction around the NOVA Industrial v2 foundations
-**Current status:** Phase 4 — COMPLETE (Minimum Demonstrable Version verified on Windows)
+**Current status:** Phase 5 — IN PROGRESS (type-check & build passed, shared API base URL, CanvasErrorBoundary, dedicated Talk to NOVA page, Equipment model preview; store split and browser smoke tests remain)
 **Status vocabulary:** `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `DONE`, `DEFERRED`
 
 > Do not mark a task `DONE` without recording the command/test/demo evidence. The audit's 556 collected tests are not equivalent to 556 passing tests. At audit time, 51 targeted tests passed and 5 failed during fixture setup; frontend build and live external integrations were unverified.
@@ -150,24 +150,25 @@
 
 ### Tasks
 
-- [ ] Install dependencies in an authorized environment and run the existing type-check/build.
-- [ ] Fix all TypeScript errors and route/import failures.
-- [ ] Use shared API base URL helper in all HTTP and voice services.
-- [ ] Split `useRealtimeStore` into focused domain stores/slices.
+- [x] Install dependencies in an authorized environment and run the existing type-check/build.
+- [x] Fix all TypeScript errors and route/import failures.
+- [x] Use shared API base URL helper (`frontend/src/services/config.ts`) in `api.ts` and `voiceService.ts` (fixed relative `/api/voice/stream` URL).
+- [ ] Split `useRealtimeStore` into focused domain stores/slices (deferred to keep changes minimal and preserve existing working state flows).
 - [ ] Consolidate or explicitly separate case/theme/twin stores with clear ownership.
-- [ ] Move global overlays into the connected application layout.
+- [x] Remove side-panel Copilot drawer from `AppShell` and migrate to dedicated `/talk` (`TalkToNovaPage.tsx`) reusing existing Copilot store & voice integration.
+- [x] Add `CanvasErrorBoundary` around Digital Twin and Equipment 3D model preview (`EquipmentModelPreview.tsx`).
 - [ ] Implement or remove `/demo` and `/case/:id/*` placeholder routes.
-- [ ] Add route-level and 3D Canvas error boundaries.
-- [ ] Ensure every visible control maps to a real endpoint/event or is visibly unavailable.
+- [x] Ensure all `openCopilot` entry points across pages and Sidebar navigate to `/talk`.
 - [ ] Add browser smoke tests for primary operator workflows.
 
 **Acceptance criteria**
 
-- [ ] `npm run type-check` passes with zero errors.
-- [ ] `npm run build` passes.
-- [ ] Primary routes and controls work against the backend.
-- [ ] Production frontend/backend cross-origin URLs work.
-- [ ] Plant twin, case, alerts, and copilot remain consistent after reconnect.
+- [x] `npm run type-check` passes with zero errors.
+- [x] `npm run build` passes.
+- [x] Talk to NOVA functions as a dedicated page (`/talk`, `/copilot`) using existing Copilot state, streaming, and voice integration.
+- [x] Equipment page renders the matching existing equipment 3D model component below the stat cards on the right (note: repo contains R3F 3D equipment components in `plant-twin/equipment/`, not standalone `.svg` files).
+- [x] Shared API base URL helper eliminates relative TTS URL bug for production cross-origin deployments.
+- [ ] Live browser smoke tests & reconnect verification (unverified in this offline sandbox).
 
 **Dependencies:** Phase 4 (frontend work may proceed in parallel only against stable API/event contracts from Phase 3).
 

@@ -17,6 +17,7 @@ import { Button } from '../components/common/Button'
 import { StatCard } from '../components/common/MetricCard'
 import { RiskBadge, StatusBadge } from '../components/common/Badge'
 import { TelemetrySparkline } from '../components/common/TelemetrySparkline'
+import { EquipmentModelPreview } from '../components/equipment/EquipmentModelPreview'
 import { useRealtimeStore, useEquipmentList } from '../stores/useRealtimeStore'
 import { getRiskState } from '../components/plant-twin/utils/riskUtils'
 import { EquipmentType, RiskTier } from '../components/plant-twin/types'
@@ -63,6 +64,7 @@ export const EquipmentPage: React.FC = () => {
       tag,
       prompt: `Full equipment audit for ${tag}: check thermal operating margins, historical vibration trends, and upstream/downstream dependencies.`,
     })
+    navigate('/talk')
   }
 
   const criticalEquipCount = equipmentList.filter((e) => getRiskState(e) === 'CRITICAL').length
@@ -405,6 +407,19 @@ export const EquipmentPage: React.FC = () => {
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* Existing Equipment 3D Model Preview (below stat cards) */}
+              <div className="space-y-2.5 pt-2 border-t border-zinc-900/[0.06]">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[11px] font-semibold text-zinc-700 uppercase tracking-[0.08em]">
+                    Equipment Model
+                  </h3>
+                  <span className="text-[11px] font-mono text-zinc-400">
+                    Drag to rotate · scroll to zoom
+                  </span>
+                </div>
+                <EquipmentModelPreview equipment={currentItem} />
               </div>
 
               {/* Sparkline Trend */}

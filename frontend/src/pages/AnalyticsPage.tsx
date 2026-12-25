@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Activity,
   Zap,
@@ -25,6 +26,7 @@ import { getRiskHistory } from '../services/api'
 import type { RiskSnapshot } from '../types/industrial'
 
 export const AnalyticsPage: React.FC = () => {
+  const navigate = useNavigate()
   const compoundAnomalies = useRealtimeStore((s) => s.compoundAnomalies)
   const alerts = useRealtimeStore((s) => s.alerts)
   const openCopilot = useRealtimeStore((s) => s.openCopilot)
@@ -299,6 +301,7 @@ export const AnalyticsPage: React.FC = () => {
                       tag: anom.primaryEquipmentTag,
                       prompt: `Execute recommended compound mitigation for ${anom.primaryEquipmentTag}.`,
                     })
+                    navigate('/talk')
                   }}
                 >
                   Open in Copilot

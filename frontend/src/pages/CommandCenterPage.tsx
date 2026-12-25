@@ -64,6 +64,7 @@ export const CommandCenterPage: React.FC = () => {
       tag,
       prompt: `Command Center investigation: analyze risk factors for ${tag}, verify upstream/downstream dependencies, and suggest immediate mitigations.`,
     })
+    navigate('/talk')
   }
 
   return (

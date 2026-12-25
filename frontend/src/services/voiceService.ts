@@ -9,6 +9,8 @@
  * 4. Latency monitoring for industrial control room KPIs.
  */
 
+import { apiUrl } from './config'
+
 // Strip markdown, asterisks, brackets, and code blocks for crisp speech delivery
 export function cleanSpokenText(text: string): string {
   if (!text) return ''
@@ -59,7 +61,7 @@ class VoiceService {
     this.isSpeakingActive = true
 
     try {
-      const streamUrl = `/api/voice/stream?text=${encodeURIComponent(text)}&t=${Date.now()}`
+      const streamUrl = apiUrl(`/api/voice/stream?text=${encodeURIComponent(text)}&t=${Date.now()}`)
       const audio = new Audio(streamUrl)
       this.currentAudio = audio
 

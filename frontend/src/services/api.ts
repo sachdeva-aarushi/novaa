@@ -50,8 +50,9 @@ import type {
   RuntimeAuditRecord,
 } from '../types/runtime'
 
-const BASE_URL: string =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ?? 'http://localhost:8000'
+import { API_BASE_URL } from './config'
+
+const BASE_URL: string = API_BASE_URL
 
 // ── Core fetch helpers ───────────────────────────────────────────────────── //
 

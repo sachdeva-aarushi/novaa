@@ -18,7 +18,6 @@ export const Sidebar: React.FC = () => {
   const menuRef = useRef<HTMLDivElement>(null)
   const { pathname } = useLocation()
   const alerts = useRealtimeStore((s) => s.alerts)
-  const toggleCopilot = useRealtimeStore((s) => s.toggleCopilot)
 
   const criticalCount = alerts.filter(
     (a) => a.severity === 'critical' && a.status !== 'RESOLVED'
@@ -59,6 +58,7 @@ export const Sidebar: React.FC = () => {
     { label: 'Risk Analytics', path: '/analytics', icon: Activity },
     { label: 'Equipment', path: '/equipment', icon: Cpu },
     { label: 'History & Audit', path: '/history', icon: History },
+    { label: 'Talk to NOVA', path: '/talk', icon: Sparkles },
   ]
 
   return (
@@ -111,18 +111,6 @@ export const Sidebar: React.FC = () => {
               </NavLink>
             )
           })}
-
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false)
-              toggleCopilot()
-            }}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-[16px] text-[13.5px] text-zinc-200 hover:bg-white/[0.08] hover:text-white transition-all duration-150 cursor-pointer"
-          >
-            <Sparkles className="w-[17px] h-[17px] shrink-0" strokeWidth={1.75} />
-            <span className="flex-1 text-left truncate">Talk to NOVA</span>
-          </button>
         </nav>
       )}
     </div>

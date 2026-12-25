@@ -12,6 +12,8 @@ import { AlertsPage } from './pages/AlertsPage'
 import { AnalyticsPage } from './pages/AnalyticsPage'
 import { EquipmentPage } from './pages/EquipmentPage'
 import { HistoryPage } from './pages/HistoryPage'
+import { TalkToNovaPage } from './pages/TalkToNovaPage'
+import { CanvasErrorBoundary } from './components/common/CanvasErrorBoundary'
 import RiskOverview from './pages/RiskOverview'
 import { CaseStepperNav } from './components/CaseStepperNav'
 import { useCaseStore } from './store/useCaseStore'
@@ -101,7 +103,7 @@ const router = createBrowserRouter([
       { path: 'command-center', element: <CommandCenterPage /> },
       { path: 'app', element: <CommandCenterPage /> },
       { path: 'simulation', element: <CommandCenterPage /> },
-      { path: 'digital-twin', element: <DigitalTwinPage /> },
+      { path: 'digital-twin', element: <CanvasErrorBoundary label="Digital Twin 3D view unavailable"><DigitalTwinPage /></CanvasErrorBoundary> },
       { path: 'alerts', element: <AlertsPage /> },
       { path: 'alerts/:id', element: <AlertsPage /> },
       { path: 'analytics', element: <AnalyticsPage /> },
@@ -109,11 +111,13 @@ const router = createBrowserRouter([
       { path: 'equipment/:id', element: <EquipmentPage /> },
       { path: 'history', element: <HistoryPage /> },
       { path: 'history/:id', element: <HistoryPage /> },
+      { path: 'talk', element: <TalkToNovaPage /> },
+      { path: 'copilot', element: <TalkToNovaPage /> },
     ],
   },
   {
     path: '/twin',
-    element: <DigitalTwinPage />,
+    element: <CanvasErrorBoundary label="Digital Twin 3D view unavailable"><DigitalTwinPage /></CanvasErrorBoundary>,
   },
   {
     path: '/demo',

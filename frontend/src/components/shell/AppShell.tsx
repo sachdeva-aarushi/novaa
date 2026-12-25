@@ -1,7 +1,6 @@
 import React, { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
-import { NovaCopilot } from '../copilot/NovaCopilot'
 import { useRealtimeStore } from '../../stores/useRealtimeStore'
 import { useGlobalWebSocket } from '../../ws/useGlobalWebSocket'
 import { X, AlertTriangle, Volume2, Mic } from 'lucide-react'
@@ -121,9 +120,6 @@ export const AppShell: React.FC = () => {
           </div>
         )}
       </main>
-
-      {/* Global Persistent Copilot Drawer */}
-      <NovaCopilot />
     </div>
   )
 }
